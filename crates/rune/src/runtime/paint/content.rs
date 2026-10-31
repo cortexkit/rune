@@ -1031,23 +1031,19 @@ impl RuntimeCore {
                     self.paint.text_quads.insert(node, piece_index, layout_id, d);
                 }
             }
-            let caret_color = if caret.is_some() || !extra_carets.is_empty() {
+            let mut carets = caret.into_iter().chain(extra_carets).filter(|c| {
+                c[2] > 0.0 && c[3] > 0.0
+                    && c[0] + c[2] > clip[0] && c[0] < clip[2]
+                    && c[1] + c[3] > clip[1] && c[1] < clip[3]
+            }).peekable();
+            if carets.peek().is_some() {
                 let c = match &n.input {
                     Some(inp) => if inp.caret_inked { inp.caret } else { color },
                     None => spec.cold.caret.unwrap_or(color),
                 };
-                Some(premul(c, o, srgb))
-            } else {
-                None
-            };
-            if let Some(cc) = caret_color {
-                for c in caret.into_iter().chain(extra_carets) {
-                    if c[2] > 0.0 && c[3] > 0.0
-                        && c[0] + c[2] > clip[0] && c[0] < clip[2]
-                        && c[1] + c[3] > clip[1] && c[1] < clip[3]
-                    {
-                        self.instances.push(rect_inst(c, cc, 0.0, clip, fade));
-                    }
+                if self.field_carets_shown(i) {
+                    let cc = premul(c, o, srgb);
+                    self.instances.extend(carets.map(|c| rect_inst(c, cc, 0.0, clip, fade)));
                 }
             }
             if let Some(at) = inline_image_wake {
