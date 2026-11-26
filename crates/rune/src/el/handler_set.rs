@@ -94,6 +94,8 @@ pub(crate) struct Handlers {
     pub on_scroll_offset: Option<ScrollOffsetFn>,
     pub selection_copy: Option<SelectionCopy>,
     pub selection_copy_html: Option<SelectionCopy>,
+    /// The authored source for the selectable subtree rooted at this element.
+    pub selection_source: Option<std::rc::Rc<str>>,
     pub on_selection_change: Option<SelectionChangeFn>,
     pub cursor: Option<Cursor>,
     pub press_scale: Option<f32>,
@@ -227,6 +229,7 @@ impl Empty for Handlers {
         on_scroll_offset: None,
         selection_copy: None,
         selection_copy_html: None,
+        selection_source: None,
         on_selection_change: None,
         cursor: None,
         press_scale: None,

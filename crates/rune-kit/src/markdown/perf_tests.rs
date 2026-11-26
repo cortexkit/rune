@@ -116,6 +116,7 @@ fn five_thousand_links_in_one_paragraph_merge_spans_linearly_and_keep_precedence
         link_ring: None,
         code_link: Some(cl),
         selectable: false,
+        selection_source: None,
         scroll_wide: false,
         wrap_anywhere: false,
         hard_breaks: false,
