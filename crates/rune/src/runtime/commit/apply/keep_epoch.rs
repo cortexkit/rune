@@ -104,7 +104,7 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
         double_underlines, overlines, span_boxes, no_wrap_ranges, case_ranges, concealed, replacements, source_uncopied, a11y_replacements, source_a11y_replacements,
         span_styles, font_features, mono_tab_columns, line_height_mode, text_columns, inline_boxes, inline_anchors, trailing_last_line, line_widgets,
         highlights, line_fills, blocks, soft_breaks, pills, isolates, pill_colors, rich_style,
-        text_stroke, text_shadows, code_block_style, text_gradient, secure_revealed,
+        text_stroke, text_shadows, code_block_style, text_gradient, secure_revealed, selection_source_map: _,
     } = &**b;
     // LiveText and run-measured cells never preserve epochs across rebuilds.
     a.live.is_none()
@@ -372,7 +372,7 @@ fn same_handlers(a: &crate::cold::Cold<crate::el::Handlers>, b: &crate::cold::Co
         edge_drags, press_on_down, control_click_presses, on_drag_start, on_drag_end, drop, app_drag, app_drop, on_at_bottom,
         on_growth_settled, on_far_from_bottom, on_visible_rows, on_layout, on_screen_layout,
         on_drawn_layout, on_visible, on_intersection, on_mount, drawn_rect, on_scroll_offset, selection_copy,
-        selection_copy_html, virtual_document_copy, on_selection_change, cursor, no_disabled_cursor, press_scale, press_offset, local_only,
+        selection_copy_html, virtual_document_copy, selection_source: _, on_selection_change, cursor, no_disabled_cursor, press_scale, press_offset, local_only,
         #[cfg(debug_assertions)]
         sites: _,
     } = &**b;

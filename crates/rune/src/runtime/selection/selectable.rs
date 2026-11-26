@@ -39,6 +39,7 @@ pub(crate) use copy_join::CopyJoin;
 pub(crate) use selection_toolbar::OnPress;
 pub(crate) use text_selection::LazyVirtualSelection;
 pub(in crate::runtime) use text_selection::{Heard, Snapshot};
+pub(crate) use text_selection::SelectedSource;
 pub use text_selection::{
     SelectedText, SelectionChange, TextSelection, VirtualDocumentCopyRange, VirtualDocumentEndpoint,
 };
@@ -409,7 +410,9 @@ impl RuntimeCore {
         let whole = !range.is_empty() && len > 0 && range.start <= full_a && range.end >= full_b;
         let text = n.text.as_ref().and_then(|t| t.copy_slice(range.start as u32, range.end as u32)).unwrap_or_default();
         let content = self.content_of(i).get(range.clone()).unwrap_or_default().to_owned();
-        SelectedText { path, key: n.key.clone(), range, len, whole, text, content }
+        let source = n.text.as_ref().and_then(|t| t.selected_source_range(range.clone()))
+            .and_then(|range| self.selected_source_root(i).map(|(path, source)| Box::new(SelectedSource { path: path.to_owned(), source: source.clone(), range })));
+        SelectedText { path, key: n.key.clone(), range, len, whole, text, content, source }
     }
 
     /// What copying the selection puts on the clipboard: the nearest [`El::selection_copy`]

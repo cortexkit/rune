@@ -138,6 +138,8 @@ pub(crate) struct Handlers {
     pub selection_copy: Option<SelectionCopy>,
     pub selection_copy_html: Option<SelectionCopy>,
     pub virtual_document_copy: Option<VirtualDocumentCopy>,
+    /// The authored source for the selectable subtree rooted at this element.
+    pub selection_source: Option<std::rc::Rc<str>>,
     pub on_selection_change: Option<SelectionChangeFn>,
     pub cursor: Option<Cursor>,
     /// `El::no_disabled_cursor`: keep the enclosing cursor on a disabled control.
@@ -279,6 +281,7 @@ impl Empty for Handlers {
         selection_copy: None,
         selection_copy_html: None,
         virtual_document_copy: None,
+        selection_source: None,
         on_selection_change: None,
         cursor: None,
         no_disabled_cursor: false,

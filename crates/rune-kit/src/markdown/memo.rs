@@ -349,7 +349,7 @@ fn compute_base(r: &Renderer<'_>) -> (u64, u64) {
     let Markdown {
         src: _, style: _, block_keys: _, highlights, dialect, reveal, streaming,
         on_link, on_link_secondary, on_link_hover, link_menu, link_look: _, link_help: _,
-        on_task: _, tasks_read_only, link_ring: _, link_targets: _, code_link: _, text_links: _, selectable, copy_source: _,
+        on_task: _, tasks_read_only, link_ring: _, link_targets: _, code_link: _, text_links: _, selectable, track_source, copy_source: _,
         scroll_wide, wrap_code: _, wrap_anywhere, tentative: _, highlighter: _,
         #[cfg(feature = "mermaid")]
         diagram_frame: _,
@@ -360,7 +360,7 @@ fn compute_base(r: &Renderer<'_>) -> (u64, u64) {
         trailing_last_line: _, justify, reveal_lines,
     } = *cfg;
     let mut h = PairHasher::new();
-    (s, highlights, reveal.to_bits(), *dialect, [*streaming, *tasks_read_only, *selectable, *scroll_wide, *wrap_anywhere, *link_menu, *justify], reveal_lines.map(f32::to_bits), *missing_image,
+    (s, highlights, reveal.to_bits(), *dialect, [*streaming, *tasks_read_only, *selectable, *selectable && *track_source, *scroll_wide, *wrap_anywhere, *link_menu, *justify], reveal_lines.map(f32::to_bits), *missing_image,
         on_link.as_ref().map(|w| w.1), on_link_secondary.as_ref().map(|w| w.1), on_link_hover.as_ref().map(|w| w.1)).hash(&mut h);
     h.finish128()
 }
@@ -401,9 +401,9 @@ fn hash_flow(f: Flow, h: &mut impl Hasher) {
     }
 }
 
-fn hash_span_map(m: &SpanMap, h: &mut impl Hasher) { m.0.hash(h); }
+fn hash_span_map(m: &SpanMap, h: &mut impl Hasher) { m.0.hash(h); m.2.hash(h); }
 
-fn hash_block_map(root: &BlockMap, h: &mut impl Hasher) {
+pub(super) fn hash_block_map(root: &BlockMap, h: &mut impl Hasher) {
     enum Step<'a> { Map(&'a BlockMap), Len(usize) }
     let mut stack = vec![Step::Map(root)];
     while let Some(step) = stack.pop() {
@@ -586,7 +586,7 @@ impl Renderer<'_> {
                 }
                 true
             },
-            |h| if !self.highlights.is_empty() { hash_block_map(map, h); },
+            |h| if self.uses_source_maps() { hash_block_map(map, h); },
             (src_at, src_n),
             (task_at, task_n),
         )
@@ -620,7 +620,7 @@ impl Renderer<'_> {
                 }
                 true
             },
-            |h| if !self.highlights.is_empty() {
+            |h| if self.uses_source_maps() {
                 imap.len().hash(h);
                 for m in imap { hash_block_map(m, h); }
             },
@@ -674,7 +674,7 @@ impl Renderer<'_> {
             Some(s) => (1u8, &s.lang, s.len, s.coloured, s.open).hash(&mut h),
             None => 0u8.hash(&mut h),
         }
-        if !self.highlights.is_empty() && let Some(m) = map { hash_span_map(m, &mut h); }
+        if self.uses_source_maps() && let Some(m) = map { hash_span_map(m, &mut h); }
         Some(h.finish128())
     }
 
@@ -682,7 +682,7 @@ impl Renderer<'_> {
         if open { return None; }
         let mut h = PairHasher::new();
         (6u8, self.base_hash(), src).hash(&mut h);
-        if !self.highlights.is_empty() && let Some(m) = map { hash_span_map(m, &mut h); }
+        if self.uses_source_maps() && let Some(m) = map { hash_span_map(m, &mut h); }
         Some(h.finish128())
     }
 
@@ -720,7 +720,7 @@ impl Renderer<'_> {
             None => 0u8.hash(&mut h),
             Some(ws) => { 1u8.hash(&mut h); for w in ws { w.to_bits().hash(&mut h); } }
         }
-        if !self.highlights.is_empty() {
+        if self.uses_source_maps() {
             maps.len().hash(&mut h);
             for m in maps { hash_span_map(m, &mut h); }
         }
