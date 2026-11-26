@@ -157,7 +157,7 @@ fn transform_block(
                 }
                 match b {
                     Block::Para(inl) | Block::Heading(_, inl) => {
-                        let images = if let BlockMap::Inline(m) = map { &*m.1 } else { &[][..] };
+                        let images = if let BlockMap::Inline(m) = map { m.images() } else { &[][..] };
                         let out = match link_inline(inl, images, &*wire.find) {
                             None => BlockOut::Unchanged,
                             Some((new_inl, edits)) => {
@@ -272,7 +272,7 @@ fn transform_row(cells: &[Inline], maps: &[SpanMap], pre: Option<&PreRow>, wire:
     let mut out_cells: Option<Vec<Inline>> = None;
     let mut out_edits: Vec<Edits> = Vec::new();
     for (j, cell) in cells.iter().enumerate() {
-        let images = maps.get(j).map_or(&[][..], |m| &*m.1);
+        let images = maps.get(j).map_or(&[][..], SpanMap::images);
         let cell_edits = if let Some((new_cell, edits)) = link_inline(cell, images, &*wire.find) {
             out_cells.get_or_insert_with(|| cells[..j].to_vec()).push(new_cell);
             edits

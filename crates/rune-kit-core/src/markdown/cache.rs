@@ -530,7 +530,7 @@ mod tests {
         // Image alt-text ranges pack into u32 and truncate safely.
         map.set_images(&[(2, 7), (9, 12)]);
         map.truncate_out(5);
-        assert_eq!(&*map.1, &[(2u32, 5u32)]);
+        assert_eq!(map.images(), &[(2u32, 5u32)]);
 
         // Offsets past u32::MAX fail safely without panicking or wrapping.
         let huge = usize::try_from(u32::MAX).unwrap();

@@ -419,7 +419,7 @@ impl RuntimeCore {
             if a >= b {
                 continue;
             }
-            let piece = offscreen_piece(t, a..b, base_str);
+            let piece = offscreen_piece(self, t, a..b, base_str);
             let beside = !first_in_row && t.tab_before;
             let capped = out.push(&t.spec, a..b, piece.text(), beside, max_bytes);
             texts.push(piece);

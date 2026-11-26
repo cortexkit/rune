@@ -73,12 +73,20 @@ fn tabbed(
     spans: rune::text::CertifiedSpans,
     highlights: Vec<TextHighlight>,
     style: TextStyle,
+    map: Option<Rc<SpanMap>>,
+    start: usize,
 ) -> El {
     let (shown, spans, highlights, uncopied) = prepare_code_spans(code, spans, highlights, style);
-    uncopied.into_iter().fold(
+    let el = uncopied.iter().copied().fold(
         El::rich_certified(shown, spans).text_highlights(highlights),
         |el, (start, end)| el.uncopied(start..end),
-    )
+    );
+    let source_pads = if map.is_some() {
+        uncopied.into_iter().filter(|(a, b)| a < b).map(|(a, b)| a..b).collect()
+    } else {
+        Vec::new()
+    };
+    selection::attach(el, map, start..start + code.len(), source_pads)
 }
 
 impl Renderer<'_> {
@@ -103,25 +111,28 @@ impl Renderer<'_> {
             None if plain => (s.code_block_fill, s.code_block_border, s.plain_code_text.or(s.code_text).unwrap_or(s.text)),
             None => (s.code_block_fill, s.code_block_border, s.code_text.unwrap_or(s.text)),
         };
+        let map = self.selection_map(map);
         let needs_tab_pad = code.contains('\t') && !matches!(s.code_block.family, Family::Mono | Family::SystemMono);
         let body = if shell.is_some() {
-            tabbed(code, rune::text::CertifiedSpans::new(), highlights, s.code_block)
+            tabbed(code, rune::text::CertifiedSpans::new(), highlights, s.code_block, map, 0)
         } else if !needs_tab_pad && !s.syntax.has_weights() {
-            match self.color_syntax_spans(code, source) {
+            let el = match self.color_syntax_spans(code, source) {
                 Some(cspans) if !cspans.is_empty() => rich(code, Vec::new()).color_spans_shared(cspans),
                 _ => rich(code, Vec::new()),
             }
-            .text_highlights(highlights)
+            .text_highlights(highlights);
+            selection::attach(el, map, 0..code.len(), Vec::new())
         } else if !needs_tab_pad && let Some(shared) = self.shared_syntax_spans(code, source) {
-            match shared {
+            let el = match shared {
                 rune::SharedSpans::Empty => rich(code, Vec::new()),
                 rune::SharedSpans::Shared(rc) => El::rich_shared(code, rc),
                 other => rich(code, other.into_vec()),
             }
-            .text_highlights(highlights)
+            .text_highlights(highlights);
+            selection::attach(el, map, 0..code.len(), Vec::new())
         } else {
             let spans = self.certified_syntax_spans(code, source);
-            tabbed(code, spans, highlights, s.code_block)
+            tabbed(code, spans, highlights, s.code_block, map, 0)
         }
         .font(s.code_block)
         .color(ink)
@@ -267,6 +278,7 @@ impl Renderer<'_> {
     pub(in crate::markdown) fn diff(&self, src: &str, map: Option<&SpanMap>) -> El {
         let s = &self.s;
         let all_hl = self.text_highlights_for(src, map);
+        let map = self.selection_map(map);
         let base_fill = Color { a: 1.0, ..s.code_block_fill };
         let mut c = col().role("code").dir(rune::Direction::Ltr).w_full().py(s.code_block_pad[1]).radius(s.code_block_radius).fill(s.code_block_fill).border(0.5, s.code_block_border).border_layout();
         if self.streaming_motion {
@@ -285,7 +297,6 @@ impl Renderer<'_> {
                     (a < b).then(|| h.clone().with_range((a - line_start)..(b - line_start)))
                 })
                 .collect();
-            line_start = line_end + 1;
             let line = line.strip_suffix('\r').unwrap_or(line);
             let header = ["@@", "diff ", "index ", "--- ", "+++ "].iter().any(|p| line.starts_with(p));
             let (tint, color) = match line.as_bytes().first() {
@@ -297,7 +308,9 @@ impl Renderer<'_> {
             let row_fill = tint.map(|t| crate::tokens::legible::opaque_over(t, base_fill));
             let color = crate::legible(color, row_fill.unwrap_or(base_fill), s.text_floor);
             let shown = if line.is_empty() { " " } else { line };
-            let mut line_text = tabbed(shown, rune::text::CertifiedSpans::new(), line_hl, s.code_block).font(s.code_block).color(color).wrap().wrap_greedy();
+            let line_map = if line.is_empty() { None } else { map.clone() };
+            let mut line_text = tabbed(shown, rune::text::CertifiedSpans::new(), line_hl, s.code_block, line_map, line_start).font(s.code_block).color(color).wrap().wrap_greedy();
+            line_start = line_end + 1;
             if self.wrap_anywhere {
                 line_text = line_text.wrap_anywhere();
             }
@@ -361,6 +374,7 @@ impl Renderer<'_> {
             .w_full()
             .child(self.with_reveal(text(label)).font(s.code_block).color(s.muted).w_full().a11y_hidden());
         let all_hl = self.text_highlights_for(&inl.text, Some(map));
+        let map = self.selection_map(Some(map));
         let ink = flow.ink.unwrap_or(s.text);
         let mut card = col()
             .key("deep-tail")
@@ -409,7 +423,7 @@ impl Renderer<'_> {
                 })
                 .collect();
             let is_last = end >= full.len();
-            let mut chunk_text = tabbed(slice, rune::text::CertifiedSpans::new(), chunk_hl, s.code_block).font(s.code_block).color(ink).wrap().wrap_greedy();
+            let mut chunk_text = tabbed(slice, rune::text::CertifiedSpans::new(), chunk_hl, s.code_block, map.clone(), start).font(s.code_block).color(ink).wrap().wrap_greedy();
             if self.wrap_anywhere {
                 chunk_text = chunk_text.wrap_anywhere();
             }

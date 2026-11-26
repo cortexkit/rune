@@ -68,7 +68,7 @@ fn same_text_rare(a: &crate::cold::Cold<crate::el::TextRare>, b: &crate::cold::C
         #[cfg(debug_assertions)]
         live_source: _,
         positioned, links, helps, on_link, on_link_secondary, on_link_hover, advance_in,
-        caret, caret_style, selection_style, uncopied, rings,
+        caret, caret_style, selection_style, uncopied, selection_source_map: _, rings,
         hanging_indent, line_layouts, middle_truncate, strikes, double_strikes,
         double_underlines, overlines, text_decorations, span_boxes, no_wrap_ranges, case_ranges, concealed, replacements,
         source_uncopied, a11y_replacements, source_a11y_replacements,

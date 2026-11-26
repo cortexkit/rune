@@ -194,6 +194,8 @@ pub(crate) struct HandlersRare {
     pub selection_copy: Option<SelectionCopy>,
     pub selection_copy_html: Option<SelectionCopy>,
     pub virtual_document_copy: Option<VirtualDocumentCopy>,
+    /// The authored source for the selectable subtree rooted at this element.
+    pub selection_source: Option<std::rc::Rc<str>>,
     pub on_selection_change: Option<SelectionChangeFn>,
     /// `El::local_only`: `Some(true)` keeps handlers and edits on this element (and descendants
     /// without an explicit override) local to the active shared window / web island.
@@ -399,6 +401,7 @@ impl Empty for HandlersRare {
         selection_copy: None,
         selection_copy_html: None,
         virtual_document_copy: None,
+        selection_source: None,
         on_selection_change: None,
         local_only: None,
         #[cfg(debug_assertions)]

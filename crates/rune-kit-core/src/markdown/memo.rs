@@ -16,6 +16,7 @@ use super::*;
 
 mod base;
 mod hash_walk;
+pub(super) use hash_walk::hash_block_map;
 
 #[cfg(test)]
 pub(super) use base::{block_builds, reset_block_builds};
@@ -357,7 +358,7 @@ pub(super) fn source_count(root: &Block) -> usize { count_blocks(root, |b| usize
 pub(super) fn diff_count(root: &Block) -> usize { count_blocks(root, |b| usize::from(matches!(b, Block::Diff(_)))) }
 pub(super) fn task_count(root: &Block) -> usize { count_blocks(root, |b| match b { Block::List { items, .. } => items.len(), _ => 0 }) }
 
-fn inline_images(map: Option<&BlockMap>) -> &[(u32, u32)] { match map { Some(BlockMap::Inline(m)) => &m.1, _ => &[] } }
+fn inline_images(map: Option<&BlockMap>) -> &[(u32, u32)] { match map { Some(BlockMap::Inline(m)) => m.images(), _ => &[] } }
 fn quote_child_maps(map: Option<&BlockMap>) -> &[BlockMap] { match map { Some(BlockMap::Quote(m)) => m.as_slice(), _ => &[] } }
 fn list_item_maps(map: Option<&BlockMap>) -> &[Vec<BlockMap>] { match map { Some(BlockMap::List(m)) => m.as_slice(), _ => &[] } }
 fn table_cell_maps(map: Option<&BlockMap>) -> (&[SpanMap], &[Vec<SpanMap>]) {
@@ -377,7 +378,7 @@ pub(super) fn precompute_row(cells: &[Inline], maps: &[SpanMap]) -> PreRow {
     cells.len().hash(&mut h);
     let (mut flags, mut links) = (0u8, Vec::new());
     for (j, c) in cells.iter().enumerate() {
-        scan_inline(c, maps.get(j).map_or(&[][..], |m| &*m.1), &mut h, &mut flags, &mut links);
+        scan_inline(c, maps.get(j).map_or(&[][..], SpanMap::images), &mut h, &mut flags, &mut links);
     }
     PreRow { digest: h.finish128(), flags, links: links.into_boxed_slice() }
 }

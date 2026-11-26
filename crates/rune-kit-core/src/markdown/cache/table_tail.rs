@@ -309,7 +309,7 @@ fn remap_offset(off: usize, prefix_len: usize, tail_start: usize) -> Option<usiz
 }
 
 fn remap_span_map(map: &mut SpanMap, prefix_len: usize, tail_start: usize) -> Option<()> {
-    for entry in &mut map.0 {
+    for entry in map.source_entries_mut() {
         let s = remap_offset(entry.src_start as usize, prefix_len, tail_start)?;
         let e = remap_offset(entry.src_end as usize, prefix_len, tail_start)?;
         entry.src_start = u32::try_from(s).ok()?;

@@ -597,7 +597,7 @@ impl Renderer<'_> {
             let mut highlights = self.text_highlights_ranked(&inl.text, maps.get(j));
             let (mut spans, span_styles) = self.spans_resolved_with_shortcuts(&resolved, &shortcuts, &link_pills, font);
             let kind = if cell_role == "columnheader" { InlineBlockKind::TableHeader } else { InlineBlockKind::TableCell };
-            let images = maps.get(j).map_or(&[][..], |m| &*m.1);
+            let images = maps.get(j).map_or(&[][..], SpanMap::images);
             let mut decor = self.inline_decorations(kind, &resolved, images, &shortcuts, font, color);
             if let Some(d) = &mut decor {
                 spans.append(&mut d.spans);
@@ -674,7 +674,7 @@ impl Renderer<'_> {
                 cell.pl(self.pad_left(j, pad_x)).pr(pad_x).py(pad_y).clip_soft(0.0),
                 live_cols,
             )
-            .child(self.select_inline_resolved(content, &resolved, &link_pills, highlights.into_iter().map(|(th, _)| th).collect()));
+            .child(self.select_inline_resolved(content, &resolved, &link_pills, maps.get(j), highlights.into_iter().map(|(th, _)| th).collect()));
             let col_rule = self.s.table_col_rule.filter(|_| j > 0);
             if widest_first && full {
                 let share = natural / total;

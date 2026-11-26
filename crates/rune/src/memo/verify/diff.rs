@@ -623,7 +623,7 @@ fn diff_handlers_rare(a: &crate::el::HandlersRare, b: &crate::el::HandlersRare, 
         app_drop, on_at_bottom, on_scroll_snap, on_growth_settled, on_anim_complete, on_far_from_bottom, on_visible_rows,
         on_layout, on_layout_exact, on_screen_layout, on_drawn_layout, on_visible, on_intersection, on_mount, drawn_rect,
         reveal_caret, on_scroll_offset, selection_copy, selection_copy_html, virtual_document_copy,
-        on_selection_change, local_only, sites: _,
+        selection_source, on_selection_change, local_only, sites: _,
     } = b;
     let same_options = a.on_layout_exact == *on_layout_exact && a.local_only == *local_only
         && a.hover_delay == *hover_delay && a.hover_tracks_bounds == *hover_tracks_bounds
@@ -650,6 +650,7 @@ fn diff_handlers_rare(a: &crate::el::HandlersRare, b: &crate::el::HandlersRare, 
         && a.on_spellcheck.as_ref().map(|(on, _)| *on) == on_spellcheck.as_ref().map(|(on, _)| *on)
         && a.on_far_from_bottom.as_ref().map(|(d, bas, _)| (d, bas)) == on_far_from_bottom.as_ref().map(|(d, bas, _)| (d, bas))
         && a.virtual_document_copy.as_ref().map(|v| v.revision) == virtual_document_copy.as_ref().map(|v| v.revision)
+        && a.selection_source.as_deref() == selection_source.as_deref()
         && match (&a.drawn_rect, drawn_rect) { (None, None) => true, (Some(la), Some(lb)) => Arc::ptr_eq(&la.source, &lb.source), _ => false }
         && match (&a.reveal_caret, reveal_caret) { (None, None) => true, (Some(la), Some(lb)) => Arc::ptr_eq(&la.source, &lb.source), _ => false }
         && a.gestures.as_ref().map(|g| &g.buttons) == gestures.as_ref().map(|g| &g.buttons)

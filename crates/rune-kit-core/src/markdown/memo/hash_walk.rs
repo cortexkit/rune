@@ -34,10 +34,10 @@ fn hash_flow(f: Flow, h: &mut impl Hasher) {
     }
 }
 
-fn hash_span_map(m: &SpanMap, h: &mut impl Hasher) { m.0.hash(h); }
+fn hash_span_map(m: &SpanMap, h: &mut impl Hasher) { m.0.hash(h); m.atomic().hash(h); }
 fn hash_span_maps(maps: &[SpanMap], h: &mut impl Hasher) { maps.len().hash(h); for m in maps { hash_span_map(m, h); } }
 
-fn hash_block_map(root: &BlockMap, h: &mut impl Hasher) {
+pub(in crate::markdown) fn hash_block_map(root: &BlockMap, h: &mut impl Hasher) {
     enum Step<'a> { Map(&'a BlockMap), Len(usize) }
     let mut stack = vec![Step::Map(root)];
     while let Some(step) = stack.pop() {
@@ -253,7 +253,7 @@ impl Renderer<'_> {
                 Some(p) => self.hash_pre_content(p.digest, p.flags, p.links(), h),
                 None => self.hash_block_direct(b, Some(map), h),
             },
-            |h| if !self.highlights.is_empty() { hash_block_map(map, h); },
+            |h| if self.uses_source_maps() { hash_block_map(map, h); },
             (src_at, src_n),
             (task_at, task_n),
         )
@@ -272,7 +272,7 @@ impl Renderer<'_> {
                     item.iter().enumerate().all(|(j, b)| self.hash_block_direct(b, imap.get(j), h))
                 }
             },
-            |h| if !self.highlights.is_empty() { imap.len().hash(h); for m in imap { hash_block_map(m, h); } },
+            |h| if self.uses_source_maps() { imap.len().hash(h); for m in imap { hash_block_map(m, h); } },
             (src_at, src_n),
             (task_at, task_n),
         )
@@ -318,7 +318,7 @@ impl Renderer<'_> {
             Some(s) => (1u8, &s.lang, s.len, s.coloured, s.open).hash(&mut h),
             None => 0u8.hash(&mut h),
         }
-        if !self.highlights.is_empty() && let Some(m) = map { hash_span_map(m, &mut h); }
+        if self.uses_source_maps() && let Some(m) = map { hash_span_map(m, &mut h); }
         Some(h.finish128())
     }
 
@@ -326,7 +326,7 @@ impl Renderer<'_> {
         if open { return None; }
         let mut h = PairHasher::new();
         (6u8, self.base_hash(), src).hash(&mut h);
-        if !self.highlights.is_empty() && let Some(m) = map { hash_span_map(m, &mut h); }
+        if self.uses_source_maps() && let Some(m) = map { hash_span_map(m, &mut h); }
         Some(h.finish128())
     }
 
@@ -365,7 +365,7 @@ impl Renderer<'_> {
             None => 0u8.hash(&mut h),
             Some(ws) => { 1u8.hash(&mut h); for w in ws { w.to_bits().hash(&mut h); } }
         }
-        if !self.highlights.is_empty() { hash_span_maps(maps, &mut h); }
+        if self.uses_source_maps() { hash_span_maps(maps, &mut h); }
         Some(h.finish128())
     }
 

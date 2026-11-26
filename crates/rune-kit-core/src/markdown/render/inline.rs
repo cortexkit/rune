@@ -506,6 +506,7 @@ impl Renderer<'_> {
         mut e: El,
         inl: &Inline,
         link_pills: &[(usize, usize, rune::PillStyle, Option<rune::Pixels>)],
+        map: Option<&SpanMap>,
         highlights: Vec<TextHighlight>,
     ) -> El {
         for &(a, b, st) in &inl.spans {
@@ -516,6 +517,7 @@ impl Renderer<'_> {
         e = e.text_highlights(highlights);
         let e = self.select(self.wire_link_resolved(self.link_icons(e, inl, link_pills), inl, link_pills));
         if !self.selectable { return e; }
+        let e = selection::attach(e, self.selection_map(map), 0..inl.text.len(), Vec::new());
         inl.spans.iter().filter(|s| matches!(s.2, Style::CodePad)).fold(e, |e, s| e.uncopied(s.0 as usize..s.1 as usize))
     }
 
@@ -617,7 +619,7 @@ impl Renderer<'_> {
         // greedy breaks on an actively growing streaming tail so earlier closed lines stay put
         // until the paragraph closes, then applies total-fit justification.
         let (mut spans, span_styles) = self.spans_resolved_with_shortcuts(&resolved, &shortcuts, &link_pills, style);
-        let images = map.map_or(&[][..], |m| &*m.1);
+        let images = map.map_or(&[][..], SpanMap::images);
         let mut decor = self.inline_decorations(kind, &resolved, images, &shortcuts, style, color);
         if let Some(d) = &mut decor {
             spans.append(&mut d.spans);
@@ -654,6 +656,6 @@ impl Renderer<'_> {
             Some((cols, lead, before)) => e.copy_prefix(lead.copy_prefix(cols)).copy_breaks(before, 1),
             None => e.copy_breaks(2, 2),
         };
-        self.select_inline_resolved(e, &resolved, &link_pills, highlights.into_iter().map(|(th, _)| th).collect())
+        self.select_inline_resolved(e, &resolved, &link_pills, map, highlights.into_iter().map(|(th, _)| th).collect())
     }
 }

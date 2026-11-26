@@ -52,7 +52,7 @@ fn compute_base(r: &Renderer<'_>) -> (u64, u64) {
     let Markdown {
         src: _, key: _, stream_key: _, style: _, block_keys: _, highlights, dialect, input_transform: _, reveal, reveal_unit, reveal_caret: _, streaming, streaming_motion,
         on_link: _, on_link_secondary: _, on_link_hover: _, link_keys: _, link_menu, link_look: _, link_help: _,
-        on_task: _, tasks_read_only, link_ring: _, link_targets: _, code_link: _, text_links: _, inline_text: _, inline_text_key: _, selectable, copy_source: _,
+        on_task: _, tasks_read_only, link_ring: _, link_targets: _, code_link: _, text_links: _, inline_text: _, inline_text_key: _, selectable, track_source, copy_source: _,
         scroll_wide, wrap_code: _, wrap_anywhere, tentative: _, highlighter: _,
         #[cfg(feature = "mermaid")]
         diagram_frame: _,
@@ -63,7 +63,7 @@ fn compute_base(r: &Renderer<'_>) -> (u64, u64) {
         trailing_last_line: _, justify, reveal_lines,
     } = *cfg;
     let mut h = PairHasher::new();
-    (s, highlights, reveal.to_bits(), *reveal_unit, *dialect, [*streaming, *streaming_motion, *tasks_read_only, *selectable, *scroll_wide, *wrap_anywhere, *link_menu, *justify], reveal_lines.map(f32::to_bits), *missing_image).hash(&mut h);
+    (s, highlights, reveal.to_bits(), *reveal_unit, *dialect, [*streaming, *streaming_motion, *tasks_read_only, *selectable, *selectable && *track_source, *scroll_wide, *wrap_anywhere, *link_menu, *justify], reveal_lines.map(f32::to_bits), *missing_image).hash(&mut h);
     r.hash_inline_text_meta(&mut h);
     h.finish128()
 }

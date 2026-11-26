@@ -103,8 +103,34 @@ impl TextSpec {
             let at = cold.uncopied.partition_point(|r| r.0 < b + before + MARK);
             cold.uncopied.insert(at, (b + before + MARK, b + before + 2 * MARK));
         }
+        if let Some(map) = cold.selection_source_map.take() {
+            cold.selection_source_map = Some(std::rc::Rc::new(move |r| {
+                // Both boundaries of an inserted mark map to the same authored byte.
+                let unmark = |byte: usize| {
+                    let mut removed = 0;
+                    for &(a, b, _) in &isolates {
+                        for at in [a as usize, b as usize] {
+                            if byte <= at + removed { return byte - removed; }
+                            removed += (byte - at - removed).min(MARK as usize);
+                        }
+                    }
+                    byte - removed
+                };
+                let r = unmark(r.start)..unmark(r.end);
+                if r.is_empty() { None } else { map(r) }
+            }));
+        }
         self.content = content.into();
         self.clear_shape();
+    }
+
+    pub(crate) fn selected_source_range(&self, mut range: std::ops::Range<usize>) -> Option<std::ops::Range<usize>> {
+        let map = self.cold.selection_source_map.as_ref()?;
+        if range.is_empty() { return None; }
+        if let Some(source) = &self.cold.source {
+            range = source.source(range.start as u32, false) as usize..source.source(range.end as u32, true) as usize;
+        }
+        map(range)
     }
 }
 

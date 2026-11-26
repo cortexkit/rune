@@ -42,14 +42,14 @@ fn ensure_break_after_code(inl: &mut (super::builder::InlineKind, Inline, Vec<su
 }
 
 /// Appends plain inline `Event::Text` verbatim without rewriting line endings.
-pub(super) fn push_plain_inline_text(b: &mut Builder, t: &str, range: Range<usize>) {
+pub(super) fn push_plain_inline_text(b: &mut Builder, src: &str, t: &str, range: Range<usize>) {
     let inl = b.inline();
     if let Some(next_ch) = t.chars().next() {
         ensure_break_after_code(inl, next_ch);
     }
     let start = inl.1.text.len();
     inl.1.text.push_str(t);
-    inl.3.push(range, start..inl.1.text.len());
+    inl.3.push_text(src, range, t, start);
 }
 
 /// Appends `Event::InlineHtml` as inline text, turning internal line breaks into `' '` or `'\n'`

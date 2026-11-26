@@ -303,7 +303,7 @@ pub(super) fn parse_doc_tail(src: &str, dialect: Dialect) -> (ParsedDoc, Tail, b
                     code.push_str(t);
                     map.push(range, start..code.len());
                 } else {
-                    push_plain_inline_text(&mut b, t, range);
+                    push_plain_inline_text(&mut b, src, t, range);
                 }
             }
             Event::InlineHtml(t) if dialect.html_as_text => {

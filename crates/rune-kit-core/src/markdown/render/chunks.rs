@@ -51,6 +51,7 @@ pub(super) struct BlockCursor {
 #[derive(Clone, Copy)]
 pub(in crate::markdown) struct ChunkSummary {
     content_digest: (u64, u64),
+    maps_digest: (u64, u64),
     sources_digest: (u64, u64),
     tasks_digest: (u64, u64),
     flags: u8,
@@ -161,6 +162,8 @@ fn summarize_leaf(
     task_at: usize,
 ) -> ChunkSummary {
     let mut ch = PairHasher::new();
+    let mut mh = PairHasher::new();
+    for map in maps { memo::hash_block_map(map, &mut mh); }
     let (mut flags, mut meta_flags) = (0u8, 0u8);
     let (mut first_dir, mut last_dir) = (None, None);
     let (mut src_n, mut diff_n, mut task_n) = (0u32, 0u32, 0u32);
@@ -225,6 +228,7 @@ fn summarize_leaf(
 
     ChunkSummary {
         content_digest: ch.finish128(),
+        maps_digest: mh.finish128(),
         sources_digest,
         tasks_digest,
         flags,
@@ -241,11 +245,13 @@ fn summarize_leaf(
 
 fn summarize_group(leaves: &[ChunkSummary]) -> ChunkSummary {
     let mut ch = PairHasher::new();
+    let mut mh = PairHasher::new();
     let (mut flags, mut meta_flags) = (0u8, 0u8);
     let (mut first_dir, mut last_dir) = (None, None);
     let (mut src_n, mut diff_n, mut task_n) = (0u32, 0u32, 0u32);
     for l in leaves {
         l.content_digest.hash(&mut ch);
+        l.maps_digest.hash(&mut mh);
         flags |= l.flags;
         meta_flags |= l.meta_flags & !CHUNK_ENDS_HEADING;
         if first_dir.is_none() {
@@ -284,6 +290,7 @@ fn summarize_group(leaves: &[ChunkSummary]) -> ChunkSummary {
 
     ChunkSummary {
         content_digest: ch.finish128(),
+        maps_digest: mh.finish128(),
         sources_digest,
         tasks_digest,
         flags,
@@ -368,6 +375,9 @@ impl Renderer<'_> {
             .hash(&mut h);
         if has_link {
             self.hash_link_keys(&mut h);
+        }
+        if self.tracks_source() {
+            summary.maps_digest.hash(&mut h);
         }
         if summary.flags & memo::HAS_CODE != 0 {
             let keys = self.code_frame.as_ref().map(|w| (w.frame_key, w.wrap_key));

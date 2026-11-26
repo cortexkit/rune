@@ -199,6 +199,7 @@ fn remap_span_map(map: &SpanMap, edits: &[Edit]) -> SpanMap {
         return map.clone();
     }
     let mut out_map = SpanMap::default();
+    let mut replaced: Vec<Option<Range<usize>>> = vec![None; edits.len()];
     let mut ei = 0usize;
     let mut delta = 0isize;
 
@@ -222,7 +223,9 @@ fn remap_span_map(map: &SpanMap, edits: &[Edit]) -> SpanMap {
             }
             let ov_end = out.end.min(e_old.end);
             if pos < ov_end {
-                out_map.push(sub_src(&src, &out, &(pos..ov_end)), e_new.clone());
+                let part = sub_src(&src, &out, &(pos..ov_end));
+                include_range(&mut replaced[cur_ei], part.clone());
+                out_map.push(part, e_new.clone());
                 pos = ov_end;
             }
             if pos >= e_old.end {
@@ -231,7 +234,35 @@ fn remap_span_map(map: &SpanMap, edits: &[Edit]) -> SpanMap {
             }
         }
     }
+    // A replacement label is not a byte-for-byte transcription, even at equal lengths.
+    // Selecting any of it covers the complete original match. Keep escapes/entities atomic
+    // outside replacements as well, shifting them past edits earlier in the text.
+    for entry in map.atomic() {
+        let (src, out) = (entry.src(), entry.out());
+        let first = edits.partition_point(|(old, _)| old.end <= out.start);
+        let end = edits.partition_point(|(old, _)| old.start < out.end);
+        if first == end {
+            out_map.push_atomic(src, map_pos(out.start, edits, false)..map_pos(out.end, edits, true));
+        } else {
+            for range in &mut replaced[first..end] {
+                include_range(range, src.clone());
+            }
+        }
+    }
+    for ((_, new), src) in edits.iter().zip(replaced) {
+        if let Some(src) = src { out_map.push_atomic(src, new.clone()); }
+    }
+    out_map.sort_atomic();
     out_map
+}
+
+fn include_range(bounds: &mut Option<Range<usize>>, part: Range<usize>) {
+    if let Some(bounds) = bounds {
+        bounds.start = bounds.start.min(part.start);
+        bounds.end = bounds.end.max(part.end);
+    } else {
+        *bounds = Some(part);
+    }
 }
 
 fn remap_row_maps(cells: &[SpanMap], edits: &[Edits]) -> Vec<SpanMap> {

@@ -12,7 +12,7 @@ use std::hash::{Hash, Hasher};
 use std::ops::Range;
 
 use super::phase::{self, Far, Selection};
-use super::{SelectedText, kept, same_keyed_path, trim_uncopied};
+use super::{SelectedSource, SelectedText, kept, same_keyed_path, trim_uncopied};
 use crate::runtime::RuntimeCore;
 
 #[path = "pins.rs"]
@@ -59,7 +59,7 @@ pub(crate) enum EndRef {
     Offscreen(usize, usize),
 }
 
-pub(in crate::runtime::selection) fn offscreen_piece(t: &OffscreenText, range: Range<usize>, base: Option<&str>) -> SelectedText {
+pub(in crate::runtime::selection) fn offscreen_piece(rt: &RuntimeCore, t: &OffscreenText, range: Range<usize>, base: Option<&str>) -> SelectedText {
     let path = match base {
         Some(b) if b == t.path => String::new(),
         Some(b) => t.path.strip_prefix(b).and_then(|p| p.strip_prefix('/')).unwrap_or(&t.path).to_owned(),
@@ -75,7 +75,12 @@ pub(in crate::runtime::selection) fn offscreen_piece(t: &OffscreenText, range: R
     let whole = !range.is_empty() && len > 0 && range.start <= full_a && range.end >= full_b;
     let text = t.spec.copy_slice(range.start as u32, range.end as u32).unwrap_or_default();
     let content = raw.get(range.clone()).unwrap_or_default().to_owned();
-    SelectedText { path, key: t.key.clone(), range, len, whole, text, content }
+    let source = t.spec.selected_source_range(range.clone()).and_then(|range| {
+        let (path, source) = t.source_root.as_ref().map(|root| (root.0.as_str(), &root.1))
+            .or_else(|| rt.selected_source_root(rt.live(&t.list_path)?))?;
+        Some(Box::new(SelectedSource { path: path.to_owned(), source: source.clone(), range }))
+    });
+    SelectedText { path, key: t.key.clone(), range, len, whole, text, content, source }
 }
 
 impl RuntimeCore {

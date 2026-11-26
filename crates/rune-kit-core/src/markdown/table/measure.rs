@@ -229,7 +229,7 @@ impl Renderer<'_> {
                 let shortcuts = self.shortcut_hits(&resolved);
                 let link_pills = self.resolve_link_pills(&resolved);
                 let (mut spans, span_styles) = self.spans_resolved_with_shortcuts(&resolved, &shortcuts, &link_pills, font);
-                let images = maps.get(j).map_or(&[][..], |m| &*m.1);
+                let images = maps.get(j).map_or(&[][..], |m| m.images());
                 let mut decor = self.inline_decorations(kind, &resolved, images, &shortcuts, font, color);
                 if inl.text.is_empty() && decor.as_ref().is_none_or(|d| d.boxes.is_empty()) {
                     continue;

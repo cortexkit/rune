@@ -14,6 +14,7 @@ fn strip_base_in_place(path: &mut String, base: &str) {
 
 #[allow(clippy::too_many_arguments)]
 fn push_offscreen_texts<'a>(
+    rt: &RuntimeCore,
     items: impl IntoIterator<Item = &'a OffscreenText>,
     group_path: &str,
     ord_of: impl Fn(&OffscreenText) -> (usize, usize, usize),
@@ -35,7 +36,7 @@ fn push_offscreen_texts<'a>(
         let a = if ord == first_ord { first_byte.min(len) } else { 0 };
         let b = if ord == last_ord { last_byte.min(len) } else { len };
         if a >= b { continue; }
-        let piece = offscreen_piece(t, a..b, None);
+        let piece = offscreen_piece(rt, t, a..b, None);
         let beside = (!suppress_first_tab || !first_in_row) && t.tab_before;
         let capped = out.push(&t.spec, a..b, piece.text(), beside, max_bytes);
         texts.push(piece);
@@ -132,6 +133,7 @@ impl RuntimeCore {
                 let row_key = &v.keys[r];
                 let capped = if v.selection.pins.has_text_row(row_key) {
                     push_offscreen_texts(
+                        self,
                         v.selection.pins.texts().iter().filter(|t| &t.row_key == row_key),
                         &st.group_path,
                         |t| (list_node * 2 + 1, r, t.order_in_row),
@@ -152,6 +154,7 @@ impl RuntimeCore {
                     ignored.clear();
                     self.build_unmounted_row(app, &st.list_path, r, &mut built, &mut ignored);
                     push_offscreen_texts(
+                        self,
                         built.iter(),
                         &st.group_path,
                         |t| (list_node * 2 + 1, r, t.order_in_row),
@@ -209,7 +212,7 @@ impl RuntimeCore {
                 }
                 EndRef::Offscreen(vi, ti) => {
                     let t = self.offscreen_text(vi, ti);
-                    let piece = offscreen_piece(t, first_byte..last_byte, None);
+                    let piece = offscreen_piece(self, t, first_byte..last_byte, None);
                     byte_limit_reached = out.push(&t.spec, first_byte..last_byte, piece.text(), false, max_bytes);
                     texts.push(piece);
                 }
@@ -225,6 +228,7 @@ impl RuntimeCore {
             let base_slot = first_ord.0;
             let base_row = first_ord.1;
             byte_limit_reached = push_offscreen_texts(
+                self,
                 kept.iter().filter(|t| &t.row_key == row_key),
                 g_path,
                 |t| (base_slot, base_row, t.order_in_row),

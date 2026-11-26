@@ -6,6 +6,9 @@ use crate::text::Link;
 
 use super::{LineFill, TextShadow, TextSpec, TextStroke};
 
+/// Maps an authored text range, before casing or inserted isolates, back to source bytes.
+pub(crate) type SelectionSourceMap = std::rc::Rc<dyn Fn(std::ops::Range<usize>) -> Option<std::ops::Range<usize>>>;
+
 /// Authored byte anchor for an `El::inline` box, preserved across `El::live_text` updates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct InlineAnchor {
@@ -83,6 +86,7 @@ pub(crate) struct TextRare {
     pub(crate) caret_style: Option<crate::CaretStyle>,
     pub(crate) selection_style: Option<crate::SelectionStyle>,
     pub(crate) uncopied: Vec<(u32, u32)>,
+    pub(crate) selection_source_map: Option<SelectionSourceMap>,
     pub(crate) rings: Vec<(u32, u32, Color, f32)>,
     pub(crate) hanging_indent: crate::text::HangingIndent,
     pub(crate) line_layouts: Vec<crate::text::LineLayout>,
@@ -161,7 +165,7 @@ impl Empty for TextRare {
         positioned: None, links: Vec::new(), helps: Vec::new(),
         on_link: None, on_link_secondary: None, on_link_hover: None,
         advance_in: None, caret: None, caret_style: None, selection_style: None,
-        uncopied: Vec::new(), rings: Vec::new(),
+        uncopied: Vec::new(), selection_source_map: None, rings: Vec::new(),
         hanging_indent: crate::text::HangingIndent::None, line_layouts: Vec::new(),
         middle_truncate: None, strikes: Vec::new(), double_strikes: Vec::new(),
         double_underlines: Vec::new(), overlines: Vec::new(), text_decorations: Vec::new(), span_boxes: Vec::new(),

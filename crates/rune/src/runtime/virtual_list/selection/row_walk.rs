@@ -1,5 +1,7 @@
 //! Collects selectable texts and `selection_copy` providers from built virtual rows.
 
+use std::rc::Rc;
+
 use taffy::style::{Display, FlexDirection};
 
 use super::{OffscreenText, Pins};
@@ -22,7 +24,7 @@ pub(crate) fn collect_virtual_row_selection(
     let row_path = crate::runtime::flatten::node_path(list_path, Some(row_key), 0);
     walk_row_el(
         row_el, list_path, row_key, row_index, &row_path, "",
-        list_group, list_inert, list_selection_off, &mut order_in_row, texts, copy_providers,
+        list_group, None, list_inert, list_selection_off, &mut order_in_row, texts, copy_providers,
     );
 }
 
@@ -55,6 +57,7 @@ fn walk_row_el<'a>(
     path: &'a str,
     rel_path: &str,
     parent_group: Option<&'a str>,
+    parent_source: Option<&Rc<(String, Rc<str>)>>,
     parent_inert: bool,
     parent_selection_off: bool,
     order_in_row: &mut usize,
@@ -73,6 +76,8 @@ fn walk_row_el<'a>(
     let inert = parent_inert || el.flags.has(crate::el::ElFlags::INERT);
     let selection_off = crate::el::selection_off(el.cold.selection_enabled, parent_selection_off);
     let group = if el.flags.has(crate::el::ElFlags::SELECTION_GROUP) { Some(path) } else { parent_group };
+    let root = el.handlers.selection_source.as_ref().map(|src| Rc::new((path.to_owned(), src.clone())));
+    let source_root = root.as_ref().or(parent_source);
     if !inert && let Some(f) = el.handlers.get().and_then(|h| h.selection_copy.as_ref()) {
         copy_providers.push((path.to_owned(), f.clone()));
     }
@@ -94,6 +99,7 @@ fn walk_row_el<'a>(
             path: path.to_owned(),
             key: el.key.to_string_opt(),
             group_path: group.map(str::to_owned),
+            source_root: source_root.filter(|_| t.cold.selection_source_map.is_some()).cloned(),
             spec,
             tab_before: false,
         });
@@ -106,7 +112,7 @@ fn walk_row_el<'a>(
         let before_len = texts.len();
         walk_row_el(
             child, list_path, row_key, row_index, &child_path, &child_rel,
-            group, inert, selection_off, order_in_row, texts, copy_providers,
+            group, source_root, inert, selection_off, order_in_row, texts, copy_providers,
         );
         if texts.len() > before_len {
             if had_child_text {

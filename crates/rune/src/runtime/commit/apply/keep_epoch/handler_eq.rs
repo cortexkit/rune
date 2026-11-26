@@ -187,7 +187,7 @@ fn same_handlers_rare(a: &crate::el::HandlersRare, b: &crate::el::HandlersRare) 
         edge_drags, long_press, keymap, control_click_presses, on_drag_start, on_drag_end, drop, app_drag, app_drop, on_at_bottom, on_scroll_snap,
         on_growth_settled, on_anim_complete, on_far_from_bottom, on_visible_rows, on_layout, on_layout_exact, on_screen_layout,
         on_drawn_layout, on_visible, on_intersection, on_mount, drawn_rect, reveal_caret, on_scroll_offset, selection_copy,
-        selection_copy_html, virtual_document_copy, on_selection_change, local_only,
+        selection_copy_html, virtual_document_copy, selection_source: _, on_selection_change, local_only,
         #[cfg(debug_assertions)]
         sites: _,
     } = b;
