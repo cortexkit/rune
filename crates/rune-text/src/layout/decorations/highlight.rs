@@ -1,4 +1,4 @@
-//! Rounded background fills and rings for text highlights across single, column, paragraph, and
+//! Rounded background fills, rings and underlines for text highlights across single, column, paragraph, and
 //! custom text flows.
 
 use parley::{Layout, PositionedLayoutItem};
@@ -9,7 +9,7 @@ use super::{Deco, Decoration, IntervalIndex, PaintedDeco, Visit, count_visit};
 use crate::{Ink, TextFlow, TextHighlight, TextSystem, is_hidden_size, range_boxes};
 
 impl TextSystem {
-    /// Rounded background fills and rings for `highlights` in device px.
+    /// Rounded background fills, rings and underlines for `highlights` in device px.
     #[cfg(test)]
     pub(crate) fn highlight_decorations(
         &self,
@@ -41,9 +41,13 @@ impl TextSystem {
             return;
         }
         let mut cache = (highlights.len() > 1).then(HighlightLineCache::default);
+        let mut line_ends = FxHashMap::default();
+        let mut underlines = Vec::new();
         for h in highlights {
             let (a, b) = ((h.start as usize).min(len), (h.end as usize).min(len));
-            if a >= b || (h.bg.a <= 0.0 && h.ring.is_none()) {
+            let background = h.bg.a > 0.0 || h.ring.is_some();
+            let underline = h.underline.filter(|(color, _)| color.a > 0.0);
+            if a >= b || (!background && underline.is_none()) {
                 continue;
             }
             let pad = h.pad * scale;
@@ -52,12 +56,18 @@ impl TextSystem {
             let ring = h.ring.map(|(c, rw)| (c, rw * scale));
             let byte = (b as u32).saturating_sub(1);
             match flow {
-                TextFlow::Custom(c) => crate::measurer::push_highlight_boxes(c, a..b, rows.clone(), origin, pad, vpad, radius, h.bg, ring, byte, out),
+                TextFlow::Custom(c) if background => crate::measurer::push_highlight_boxes(c, a..b, rows.clone(), origin, pad, vpad, radius, h.bg, ring, byte, out),
+                TextFlow::Custom(_) => {}
                 TextFlow::Single(l) => {
                     let boxes = range_boxes(l, a, b, false);
-                    push_highlight_boxes(l, 0, 0, cache.as_mut(), boxes, a..b, origin, pad, vpad, radius, h.bg, ring, byte, None, out);
+                    if let Some(paint) = underline {
+                        push_highlight_underlines(l, 0, &boxes, origin, scale, paint, byte, &mut line_ends, &mut underlines);
+                    }
+                    if background {
+                        push_highlight_boxes(l, 0, 0, cache.as_mut(), boxes, a..b, origin, pad, vpad, radius, h.bg, ring, byte, None, out);
+                    }
                 }
-                TextFlow::Columns(cl) => {
+                TextFlow::Columns(cl) if background => {
                     let all_boxes = range_boxes(&cl.layout, a, b, false);
                     for (ci, col) in cl.columns.iter().enumerate() {
                         if col.height < rows.start || 0.0 > rows.end {
@@ -73,6 +83,7 @@ impl TextSystem {
                         );
                     }
                 }
+                TextFlow::Columns(_) => {}
                 TextFlow::Paragraphs(pl) => {
                     for p in pl.paragraph_window(a, b) {
                         if p.y + p.height < rows.start || p.y > rows.end {
@@ -80,13 +91,50 @@ impl TextSystem {
                         }
                         let clipped = p.clip(a, b);
                         let mut boxes = clipped.map_or_else(Vec::new, |(sa, sb)| range_boxes(p.layout, sa, sb, false));
+                        let origin = [origin[0] + p.x, origin[1] + p.y];
+                        let base_line = pl.paragraph_line_offset(p.index);
+                        if let Some(paint) = underline {
+                            push_highlight_underlines(p.layout, base_line, &boxes, origin, scale, paint, byte, &mut line_ends, &mut underlines);
+                        }
+                        if !background { continue; }
                         flow.push_newline_box(pl, &p, a, b, &mut boxes);
                         let (sa, sb) = clipped.unwrap_or((p.shaped(p.end), p.shaped(p.end)));
-                        let base_line = pl.paragraph_line_offset(p.index);
-                        push_highlight_boxes(p.layout, p.index, base_line, cache.as_mut(), boxes, sa..sb, [origin[0] + p.x, origin[1] + p.y], pad, vpad, radius, h.bg, ring, byte, Some(pl.blank_box), out);
+                        push_highlight_boxes(p.layout, p.index, base_line, cache.as_mut(), boxes, sa..sb, origin, pad, vpad, radius, h.bg, ring, byte, Some(pl.blank_box), out);
                     }
                 }
             }
+            out.append(&mut underlines);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_highlight_underlines(
+    layout: &Layout<Ink>, base_line: usize, boxes: &[(parley::BoundingBox, usize)], origin: [f32; 2],
+    scale: f32, (color, dashed): (Color, bool), byte: u32, line_ends: &mut FxHashMap<usize, f32>,
+    out: &mut Vec<PaintedDeco>,
+) {
+    let height = scale.max(1.0);
+    for (bb, idx) in boxes {
+        let Some(line) = layout.get(*idx) else { continue };
+        let line_num = base_line + idx;
+        let end = *line_ends.entry(line_num).or_insert_with(|| crate::layout::underline::line_end(&line));
+        let (mut left, right) = crate::layout::underline::underline_edges_with_end(end, origin[0], bb.x0 as f32, bb.x1 as f32);
+        if !left.is_finite() || !right.is_finite() { continue; }
+        let y = (origin[1] + line.metrics().baseline + 2.0 * scale).round();
+        let mut push = |x, w| out.push(PaintedDeco::new(Deco { rect: [x, y, w, height], color, radius: 0.0 }, None, byte).with_line(line_num as u32));
+        if !dashed {
+            if right > left { push(left, right - left); }
+            continue;
+        }
+        // Flat-ended dashes, clipped at the fragment's end, with open gaps between them.
+        let dash = (3.0 * height).round();
+        let gap = (2.0 * height).round();
+        while left < right {
+            let end = (left + dash).min(right);
+            if end <= left { break; }
+            push(left, end - left);
+            left = end + gap;
         }
     }
 }

@@ -1,4 +1,4 @@
-//! Highlighted source ranges: match and current-match paint.
+//! Highlighted source ranges: match, current-match and underline paint.
 
 use super::*;
 
@@ -7,6 +7,7 @@ pub(in crate::markdown) struct HighlightCustom {
     pub(in crate::markdown) bg: Option<Color>,
     pub(in crate::markdown) fg: Option<Color>,
     pub(in crate::markdown) ring: Option<(Color, f32)>,
+    pub(in crate::markdown) underline: Option<(Color, bool)>,
     pub(in crate::markdown) pad: Option<f32>,
     pub(in crate::markdown) radius: Option<f32>,
     pub(in crate::markdown) vpad: Option<f32>,
@@ -16,10 +17,11 @@ pub(in crate::markdown) struct HighlightCustom {
 impl HighlightCustom {
     #[inline]
     fn is_empty(&self) -> bool {
-        let Self { bg, fg, ring, pad, radius, vpad, key } = self;
+        let Self { bg, fg, ring, underline, pad, radius, vpad, key } = self;
         bg.is_none()
             && fg.is_none()
             && ring.is_none()
+            && underline.is_none()
             && pad.is_none()
             && radius.is_none()
             && vpad.is_none()
@@ -32,7 +34,9 @@ impl HighlightCustom {
 /// [`Highlight::default()`] (or [`Highlight::new()`]) draws a standard match background from
 /// [`MarkdownStyle`]; [`Highlight::current()`] draws the active match with a stronger background
 /// and an inset border ring. Either may be customized with [`Highlight::bg`], [`Highlight::fg`],
-/// [`Highlight::ring`] and [`Highlight::key`].
+/// [`Highlight::ring`] and [`Highlight::key`]. An [`Highlight::underline`] or
+/// [`Highlight::underline_dashed`] without an explicit background uses only the paints it sets,
+/// instead of the theme's match colours.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Highlight {
     pub(in crate::markdown) current: bool,
@@ -97,6 +101,17 @@ impl Highlight {
         }
         self
     }
+    /// Draws a solid underline. Without [`Self::bg`], no match background, ring or glyph
+    /// colour is taken from the theme. Explicit [`Self::ring`] and [`Self::fg`] still apply.
+    pub fn underline(mut self, color: Color) -> Self {
+        self.custom_mut().underline = Some((color, false));
+        self
+    }
+    /// Like [`Self::underline`], with gaps between dashes.
+    pub fn underline_dashed(mut self, color: Color) -> Self {
+        self.custom_mut().underline = Some((color, true));
+        self
+    }
     /// Overrides the horizontal padding around each highlighted line, in points.
     pub fn pad(mut self, pad: f32) -> Self {
         self.custom_mut().pad = Some(pad);
@@ -134,16 +149,18 @@ impl std::hash::Hash for Highlight {
                 None::<Color>,
                 None::<Color>,
                 None::<(Color, u32)>,
+                None::<(Color, bool)>,
                 None::<u32>,
                 None::<u32>,
                 None::<u32>,
                 None::<&str>,
             )
                 .hash(state),
-            Some(HighlightCustom { bg, fg, ring, pad, radius, vpad, key }) => (
+            Some(HighlightCustom { bg, fg, ring, underline, pad, radius, vpad, key }) => (
                 *bg,
                 *fg,
                 ring.map(|(c, w)| (c, if w == 0.0 { 0 } else { w.to_bits() })),
+                *underline,
                 bits(*pad),
                 bits(*radius),
                 bits(*vpad),

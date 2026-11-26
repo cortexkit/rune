@@ -438,12 +438,14 @@ impl Renderer<'_> {
     /// Resolves `hl` against [`MarkdownStyle`] into a [`TextHighlight`] template (range `0..0`).
     fn text_highlight_template(&self, idx: usize, hl: &Highlight) -> TextHighlight {
         let base = self.s.find_highlight_colors();
-        let (def_bg, def_fg, def_ring) = if hl.current {
+        let custom = hl.custom();
+        let (def_bg, def_fg, def_ring) = if custom.is_some_and(|c| c.underline.is_some() && c.bg.is_none()) {
+            (Color::TRANSPARENT, None, None)
+        } else if hl.current {
             (base.current_bg, base.current_fg, base.current_ring)
         } else {
             (base.bg, base.fg, base.ring)
         };
-        let custom = hl.custom();
         let bg = custom.and_then(|c| c.bg).unwrap_or(def_bg);
         let fg = custom.and_then(|c| c.fg).or(def_fg);
         let ring = custom.and_then(|c| c.ring).or(def_ring);
@@ -454,6 +456,9 @@ impl Renderer<'_> {
             ring,
         );
         if let Some(c) = custom {
+            if let Some((color, dashed)) = c.underline {
+                th = if dashed { th.underline_dashed(color) } else { th.underline(color) };
+            }
             if let Some(pad) = c.pad {
                 th = th.pad(pad);
             }
