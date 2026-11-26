@@ -986,3 +986,27 @@ fn square_span_bg_is_not_line_while_line_strokes_are() {
     ts.styled_decorations(&layout, &spans, &[TextDecoration::underline(0..5).wavy().color(ul)], Color::WHITE, 1.0, [0.0, 0.0], &mut lines);
     assert!(!lines.is_empty() && lines.iter().all(PaintedDeco::is_line));
 }
+
+#[test]
+fn a_highlight_underline_uses_span_underline_height_and_baselines_when_wrapped() {
+    let mut ts = TextSystem::default();
+    let src = "one two three four five six";
+    let style = TextStyle::new(14.0, 400.0);
+    let scale = 1.5;
+    let origin = [0.25, 20.25];
+    let spans = [Span::new(0, src.len()).underline(Color::WHITE)];
+    let layout = ts.layout_rich(src, &spans, style, scale, Some(90.0));
+    let mut span_decos = Vec::new();
+    ts.decorations(&layout, &spans, scale, origin, &mut span_decos);
+    assert!(span_decos.len() > 1, "the text wraps");
+    let highlight = TextHighlight::new(0..src.len(), Color::TRANSPARENT).underline(Color::WHITE);
+    let mut highlight_decos = Vec::new();
+    ts.highlight_decorations(&layout, &[highlight], src.len(), scale, origin, &mut highlight_decos);
+    let rows = |rects: Vec<[f32; 4]>| {
+        let mut rows: Vec<_> = rects.iter().map(|r| (r[1], r[3])).collect();
+        rows.dedup();
+        rows
+    };
+    assert_eq!(rows(highlight_decos.iter().map(|d| d.rect).collect()), rows(span_decos.iter().map(|d| d.rect).collect()));
+    assert!(highlight_decos.iter().all(|d| d.ring.is_none() && d.color == Color::WHITE));
+}

@@ -493,6 +493,9 @@ pub struct TextHighlight {
     pub fg: Option<Color>,
     #[doc(hidden)]
     pub ring: Option<(Color, f32)>,
+    /// Underline colour and whether the line is dashed.
+    #[doc(hidden)]
+    pub underline: Option<(Color, bool)>,
     #[doc(hidden)]
     pub pad: f32,
     #[doc(hidden)]
@@ -533,6 +536,7 @@ impl TextHighlight {
             bg,
             fg: None,
             ring: None,
+            underline: None,
             pad: 1.5,
             radius: 4.0,
             vpad: 1.0,
@@ -560,6 +564,7 @@ impl TextHighlight {
             bg: color,
             fg: None,
             ring: None,
+            underline: None,
             pad: 0.0,
             radius: 0.0,
             vpad: 0.0,
@@ -574,6 +579,18 @@ impl TextHighlight {
     #[inline]
     pub fn is_caret(&self) -> bool {
         self.start == self.end && self.caret_width > 0.0
+    }
+
+    /// A solid line beneath the highlighted text at the same position as a link underline.
+    pub fn underline(mut self, color: Color) -> Self {
+        self.underline = Some((color, false));
+        self
+    }
+
+    /// A dashed line beneath the highlighted text at the same position as a link underline.
+    pub fn underline_dashed(mut self, color: Color) -> Self {
+        self.underline = Some((color, true));
+        self
     }
     /// Width of a collapsed caret bar in logical points (default `2.0`, clamped to `0.5..=64.0`).
     ///

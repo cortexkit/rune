@@ -67,12 +67,15 @@ impl TextSystem {
         scratch::with_highlight_scratch(highlights.len() > 1, |scratch| {
             for h in highlights {
                 let (a, b) = ((h.start as usize).min(len), (h.end as usize).min(len));
-                if a >= b || (h.bg.a <= 0.0 && h.ring.is_none()) { continue; }
+                let background = h.bg.a > 0.0 || h.ring.is_some();
+                let underline = h.underline.filter(|(color, _)| color.a > 0.0);
+                if a >= b || (!background && underline.is_none()) { continue; }
                 let (pad, radius, vpad) = (h.pad * scale, h.radius * scale, h.vpad * scale);
                 let ring = h.ring.map(|(c, rw)| (c, rw * scale));
                 let byte = (b as u32).saturating_sub(1);
+                let hs = HighlightStyle { range: (a, b), origin, pad, vpad, radius, bg: h.bg, ring, byte, background, underline, scale };
                 match flow {
-                    TextFlow::Custom(c) => {
+                    TextFlow::Custom(c) if background => {
                         let (a, b) = snap_custom_range(c, a, b);
                         let from = out.len();
                         crate::measurer::push_highlight_boxes(c, a..b, rows.clone(), origin, pad, vpad, radius, h.bg, ring, byte, out);
@@ -85,7 +88,6 @@ impl TextSystem {
                         }
                     }
                     TextFlow::Single(l) => {
-                        let hs = HighlightStyle { range: (a, b), origin, pad, vpad, radius, bg: h.bg, ring, byte };
                         let tight = row_band.and_then(|(_, _, max_vp)| {
                             if !h.vpad.is_finite() || !vpad.is_finite() { return None; }
                             let vp = vpad.max(0.0);
@@ -93,7 +95,7 @@ impl TextSystem {
                         });
                         emit_single_highlight(l, single_window, tight, &hs, scratch, out);
                     }
-                    TextFlow::Columns(cl) => {
+                    TextFlow::Columns(cl) if background => {
                         let (a, b) = snap_range_to_clusters(&cl.layout, a, b);
                         fill_range_boxes(&cl.layout, 0, (a, b), scratch);
                         if scratch.rects.is_empty() || 0.0 > rows.end { continue; }
@@ -121,7 +123,6 @@ impl TextSystem {
                         }
                     }
                     TextFlow::Paragraphs(pl) => {
-                        let hs = HighlightStyle { range: (a, b), origin, pad, vpad, radius, bg: h.bg, ring, byte };
                         let h_rows = highlight_row_band(&rows, h.vpad, vpad);
                         match para_window {
                             ParaWindow::Empty => {}
@@ -141,6 +142,7 @@ impl TextSystem {
                             }
                         }
                     }
+                    TextFlow::Custom(_) | TextFlow::Columns(_) => {}
                 }
             }
         });
@@ -168,6 +170,7 @@ enum ParaWindow {
 struct HighlightStyle {
     range: (usize, usize), origin: [f32; 2], pad: f32, vpad: f32, radius: f32,
     bg: Color, ring: Option<(Color, f32)>, byte: u32,
+    background: bool, underline: Option<(Color, bool)>, scale: f32,
 }
 
 struct HighlightScratch {
@@ -421,10 +424,13 @@ fn emit_single_highlight(
         scratch.rects.retain(|&(_, li)| line_in_rows(layout, li, hs - down, he + up));
     }
     if scratch.rects.is_empty() { return; }
-    push_highlight_boxes(
-        layout, 0, 0, scratch.lines.as_mut(), &scratch.rects, sa..sb,
-        h.origin, h.pad, h.vpad, h.radius, h.bg, h.ring, h.byte, None, out,
-    );
+    if h.background {
+        push_highlight_boxes(
+            layout, 0, 0, scratch.lines.as_mut(), &scratch.rects, sa..sb,
+            h.origin, h.pad, h.vpad, h.radius, h.bg, h.ring, h.byte, None, out,
+        );
+    }
+    push_highlight_underlines(layout, 0, &scratch.rects, h.origin, h, out);
 }
 
 fn emit_paragraph_highlight(
@@ -465,17 +471,22 @@ fn emit_paragraph_highlight(
         }
         _ => { scratch.rects.clear(); None }
     };
+    let origin = [h.origin[0] + p.x, h.origin[1] + p.y];
+    let base_line = pl.paragraph_line_offset(p.index);
+    // The extra newline box belongs to the background, not the underline.
+    let underline_from = out.len();
+    push_highlight_underlines(p.layout, base_line, &scratch.rects, origin, h, out);
+    if !h.background { return; }
     if keep_newline { TextFlow::Paragraphs(pl).push_newline_box(pl, p, a, b, &mut scratch.rects); }
     if scratch.rects.is_empty() { return; }
     if snapped.is_none() && let Some((sa, sb)) = clipped {
         snapped = Some(snap_range_to_clusters(p.layout, sa, sb));
     }
     let (sa, sb) = snapped.unwrap_or_else(|| (p.shaped(p.end), p.shaped(p.end)));
-    let base_line = pl.paragraph_line_offset(p.index);
     let from = out.len();
     push_highlight_boxes(
         p.layout, p.index, base_line, scratch.lines.as_mut(), &scratch.rects, sa..sb,
-        [h.origin[0] + p.x, h.origin[1] + p.y], h.pad, h.vpad, h.radius, h.bg, h.ring, h.byte, Some(pl.blank_box), out,
+        origin, h.pad, h.vpad, h.radius, h.bg, h.ring, h.byte, Some(pl.blank_box), out,
     );
     let next_start = pl.paragraph_start_byte(p.index + 1);
     let includes_nl = next_start.is_some() && a <= p.end && p.end < b;
@@ -496,6 +507,52 @@ fn emit_paragraph_highlight(
         }
         d.start_byte = cs as u32;
         d.end_byte = ce.max(cs) as u32;
+    }
+    out[underline_from..].rotate_left(from - underline_from);
+}
+
+fn push_highlight_underlines(
+    layout: &BrokenParagraph, base_line: usize, boxes: &[(BoundingBox, usize)], origin: [f32; 2],
+    h: &HighlightStyle, out: &mut Vec<PaintedDeco>,
+) {
+    let Some((color, dashed)) = h.underline else { return };
+    let mut prev_line = usize::MAX;
+    let mut line_end = 0.0;
+    for (bb, idx) in boxes {
+        let Some(line) = layout.get(*idx) else { continue };
+        if prev_line != *idx {
+            line_end = crate::layout::underline::line_end(&line);
+            prev_line = *idx;
+        }
+        let (mut left, right) = crate::layout::underline::underline_edges_with_end(line_end, origin[0], bb.x0, bb.x1);
+        if !left.is_finite() || !right.is_finite() { continue; }
+        let (baseline, font_size) = line.glyph_runs().find_map(|gr| {
+            let run = gr.run();
+            let bytes = run.text_range();
+            (bytes.start < h.range.1 && h.range.0 < bytes.end
+                && gr.offset() < bb.x1 && bb.x0 < gr.offset() + gr.advance()
+                && !is_hidden_size(run.font_size()))
+                .then(|| (gr.baseline(), run.font_size()))
+        }).unwrap_or_else(|| (line.metrics().baseline, 0.0));
+        let (offset, thickness) = crate::layout::underline::underline_metrics(font_size, h.scale, None, None);
+        let y = (origin[1] + baseline).round() + offset;
+        let line_num = (base_line + idx) as u32;
+        let mut push = |x, w| out.push(PaintedDeco::new_line_on_line(
+            Deco { rect: [x, y, w, thickness], color, radius: 0.0 }, h.byte,
+            h.range.0 as u32, h.range.1 as u32, line_num,
+        ));
+        if !dashed {
+            if right > left { push(left, right - left); }
+            continue;
+        }
+        let dash = (3.0 * thickness).round();
+        let gap = (2.0 * thickness).round();
+        while left < right {
+            let end = (left + dash).min(right);
+            if end <= left { break; }
+            push(left, end - left);
+            left = end + gap;
+        }
     }
 }
 
