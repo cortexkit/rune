@@ -939,6 +939,7 @@ pub(super) fn remap_span_map(map: &SpanMap, edits: &[(Range<usize>, Range<usize>
         return map.clone();
     }
     let mut out_map = SpanMap::default();
+    let mut replaced: Vec<Option<Range<usize>>> = vec![None; edits.len()];
     let mut ei = 0usize;
     let mut delta = 0isize;
 
@@ -973,6 +974,7 @@ pub(super) fn remap_span_map(map: &SpanMap, edits: &[(Range<usize>, Range<usize>
             if pos < ov_end {
                 let sub = pos..ov_end;
                 let s = sub_src(src, out, &sub);
+                include_range(&mut replaced[cur_ei], s.clone());
                 out_map.push(s, e_new.clone());
                 pos = ov_end;
             }
@@ -982,7 +984,32 @@ pub(super) fn remap_span_map(map: &SpanMap, edits: &[(Range<usize>, Range<usize>
             }
         }
     }
+    // A replacement label is not a byte-for-byte transcription, even at equal lengths.
+    // Selecting any of it covers the complete original match. Keep escapes/entities atomic
+    // outside replacements as well, shifting them past edits earlier in the text.
+    for (src, out) in &map.2 {
+        let first = edits.partition_point(|(old, _)| old.end <= out.start);
+        let end = edits.partition_point(|(old, _)| old.start < out.end);
+        if first == end {
+            out_map.2.push((src.clone(), map_start(out.start, edits)..map_end(out.end, edits)));
+        } else {
+            for range in &mut replaced[first..end] {
+                include_range(range, src.clone());
+            }
+        }
+    }
+    out_map.2.extend(edits.iter().zip(replaced).filter_map(|((_, new), src)| Some((src?, new.clone()))));
+    out_map.2.sort_by_key(|(_, out)| out.start);
     out_map
+}
+
+fn include_range(bounds: &mut Option<Range<usize>>, part: Range<usize>) {
+    if let Some(bounds) = bounds {
+        bounds.start = bounds.start.min(part.start);
+        bounds.end = bounds.end.max(part.end);
+    } else {
+        *bounds = Some(part);
+    }
 }
 
 fn remap_block_map(root_map: &BlockMap, root_edits: &BlockEdits) -> BlockMap {

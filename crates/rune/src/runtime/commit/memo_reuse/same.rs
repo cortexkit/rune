@@ -372,6 +372,7 @@ fn same_handlers(
         selection_copy,
         selection_copy_html,
         virtual_document_copy,
+        selection_source,
         on_selection_change,
         cursor,
         no_disabled_cursor,
@@ -482,6 +483,7 @@ fn same_handlers(
             (Some(va), Some(vb)) => va.revision == vb.revision && Rc::ptr_eq(&va.call, &vb.call),
             _ => false,
         }
+        && opt_rc_eq(&a.selection_source, selection_source)
         && opt_rc_eq(&a.on_selection_change, on_selection_change)
         && a.cursor == *cursor
         && a.no_disabled_cursor == *no_disabled_cursor

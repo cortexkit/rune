@@ -372,6 +372,7 @@ impl Renderer<'_> {
         &self,
         mut e: El,
         inl: &Inline,
+        map: Option<&SpanMap>,
         highlights: Vec<TextHighlight>,
     ) -> El {
         for &(a, b, st) in &inl.spans {
@@ -382,6 +383,7 @@ impl Renderer<'_> {
         e = e.text_highlights(highlights);
         let e = self.select(self.wire_link_resolved(self.link_icons(e, inl), inl));
         if !self.selectable { return e; }
+        let e = selection::attach(e, self.selection_map(map), 0..inl.text.len(), Vec::new());
         inl.spans.iter().filter(|s| matches!(s.2, Style::CodePad)).fold(e, |e, s| e.uncopied(s.0..s.1))
     }
 
@@ -476,6 +478,6 @@ impl Renderer<'_> {
             Some((cols, lead, before)) => e.copy_prefix(format!("{}{}", " ".repeat(cols), lead.marker())).copy_breaks(before, 1),
             None => e.copy_breaks(2, 2),
         };
-        self.select_inline_resolved(e, &resolved, highlights.into_iter().map(|(th, _)| th).collect())
+        self.select_inline_resolved(e, &resolved, map, highlights.into_iter().map(|(th, _)| th).collect())
     }
 }

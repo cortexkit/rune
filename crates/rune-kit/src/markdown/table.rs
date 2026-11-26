@@ -606,7 +606,7 @@ impl Renderer<'_> {
             if live_cols {
                 cell = cell.animate_layout().animated_changes().frame_motion(col_spring);
             }
-            let cell = cell.child(self.select_inline_resolved(content, &resolved, highlights.into_iter().map(|(th, _)| th).collect()));
+            let cell = cell.child(self.select_inline_resolved(content, &resolved, maps.get(j), highlights.into_iter().map(|(th, _)| th).collect()));
             let col_rule = self.s.table_col_rule.filter(|_| j > 0);
             if widest_first && full {
                 let share = natural / total;
