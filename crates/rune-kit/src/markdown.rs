@@ -88,6 +88,7 @@ mod memo;
 mod parser;
 mod plain;
 mod render;
+mod selection;
 mod stream;
 mod style;
 mod table;
@@ -97,6 +98,7 @@ mod text_links;
 pub use dialect::Dialect;
 pub use find::{Case, Rendered, find, find_with};
 pub use image::{ImageFrame, MissingImage};
+pub use selection::selection_source;
 pub use style::MarkdownStyle;
 pub use table::TableShrink;
 pub use task::TaskActiveMark;
@@ -304,6 +306,7 @@ pub struct Markdown {
     code_link: Option<CodeLink>,
     text_links: Option<text_links::TextLinksWire>,
     selectable: bool,
+    track_source: bool,
     copy_source: bool,
     scroll_wide: bool,
     wrap_code: bool,
@@ -338,7 +341,7 @@ thread_local! {
 impl Markdown {
     pub fn new(src: impl Into<String>) -> Markdown {
         Markdown { src: src.into(), style: None, block_keys: Vec::new(), highlights: Vec::new(), dialect: Dialect::default(), reveal: -1.0, streaming: false, on_link: None, on_link_secondary: None, on_link_hover: None, link_menu: true, link_look: None, link_help: None, link_ring: None, link_targets: None, code_link: None, text_links: None,
-            on_task: None, tasks_read_only: false, selectable: false, copy_source: false, scroll_wide: false, wrap_code: false, wrap_anywhere: false, tentative: None, highlighter: Highlighter::builtin(),
+            on_task: None, tasks_read_only: false, selectable: false, track_source: false, copy_source: false, scroll_wide: false, wrap_code: false, wrap_anywhere: false, tentative: None, highlighter: Highlighter::builtin(),
             #[cfg(feature = "mermaid")]
             diagram_frame: None,
             #[cfg(feature = "mermaid")]
@@ -457,6 +460,13 @@ impl Markdown {
     /// The highlight is [`MarkdownStyle::selection`].
     pub fn selectable(mut self, on: bool) -> Self {
         self.selectable = on;
+        self
+    }
+
+    /// With [`Self::selectable`], retains source byte maps for [`selection_source`]. Off by
+    /// default. This does not change the element paths or what selecting and copying draws.
+    pub fn track_source(mut self, on: bool) -> Self {
+        self.track_source = on;
         self
     }
 
@@ -716,6 +726,7 @@ impl Markdown {
                     self.tasks_read_only,
                     self.link_menu,
                     self.selectable,
+                    self.track_source,
                     self.scroll_wide,
                     self.wrap_code,
                     self.wrap_anywhere,
@@ -784,9 +795,11 @@ impl Markdown {
         let root = memo::with_renderer(&r, || {
             bidi::directed(r.blocks_with_chunks(&blocks, Some(&meta), chunks.as_deref(), &maps, &keys, true, &dirs), root_dir).selection_group(self.selectable)
         });
-        if !(self.selectable && self.copy_source) { return root; }
-        let names: Rc<[String]> = if chunked { Rc::from([]) } else { rendered_keys(blocks.len(), &keys).into() };
+        if !(self.selectable && (self.track_source || self.copy_source)) { return root; }
         let src: Rc<str> = self.src.into();
+        let root = if self.track_source { root.selection_source_root(src.clone()) } else { root };
+        if !self.copy_source { return root; }
+        let names: Rc<[String]> = if chunked { Rc::from([]) } else { rendered_keys(blocks.len(), &keys).into() };
         root.selection_copy(move |sel| source_copy(&src, &starts, &names, chunked, sel))
     }
 }
@@ -799,6 +812,8 @@ mod html_as_text_tests;
 mod justify_tests;
 #[cfg(test)]
 mod perf_tests;
+#[cfg(test)]
+mod selection_tests;
 #[cfg(test)]
 mod streaming_chunk_tests;
 #[cfg(test)]

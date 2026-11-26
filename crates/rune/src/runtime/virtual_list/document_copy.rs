@@ -142,7 +142,7 @@ impl RuntimeCore {
         }
         Some(match end {
             EndRef::Mounted(i) => self.selected_piece(i, range, None),
-            EndRef::Offscreen(vi, ti) => offscreen_piece(self.offscreen_text(vi, ti), range, None),
+            EndRef::Offscreen(vi, ti) => offscreen_piece(self, self.offscreen_text(vi, ti), range, None),
         })
     }
 
