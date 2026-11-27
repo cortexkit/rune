@@ -108,6 +108,8 @@ pub struct Tx {
     /// Whether any mouse button was held down anywhere in the window ([`Tx::pressing`]).
     pub(crate) pressing: bool,
     pub(crate) touch_tap: bool,
+    /// The current press handler was reached through an accessibility action.
+    pub(crate) assistive_press: bool,
     /// `Tx::press_point`.
     pub(crate) press_point: Option<PointerEvent>,
     /// Modifier keys held as the handler runs.
