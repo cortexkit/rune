@@ -9,6 +9,15 @@ pub(in crate::runtime) use queue::{ActionQueue, ActionResult, Queued, live_only_
 #[cfg(debug_assertions)]
 use queue::{handler_name, stall_path};
 
+/// How a queued button or link press reached Rune.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::runtime) enum PressSource {
+    /// Direct pointer input, including a touch tap.
+    Pointer,
+    /// An AccessKit action or an activation from the web accessibility mirror.
+    Assistive,
+}
+
 pub(in crate::runtime) enum Action {
     WindowFocus(bool),
     Physical(crate::PhysicalInput, Option<physical_dispatch::Fallback>, Option<crate::Modifier>),
@@ -36,14 +45,14 @@ pub(in crate::runtime) enum Action {
     Visible(String, bool),
     /// `El::on_intersection`: the element crossed a configured ratio threshold.
     Intersection(String, crate::IntersectionEntry),
-    Press(String, crate::PointerButton, bool, Option<PointerEvent>), // true for a touch tap
+    Press(String, crate::PointerButton, bool, Option<PointerEvent>, PressSource), // true for a touch tap
     DoublePress(String, bool, Option<PointerEvent>), // true for a touch double tap
     /// `El::on_middle_press`.
     MiddlePress(String, Option<PointerEvent>),
     /// `El::on_any_press`: passive window-wide mouse button-down observer.
     AnyPress(String, crate::PointerButton, PointerEvent),
     /// A text's link and the button that clicked it (the primary or the middle).
-    Link(String, usize, crate::PointerButton),
+    Link(String, usize, crate::PointerButton, PressSource),
     /// `El::on_link_secondary`: the text, its link and the press.
     LinkSecondary(String, usize, PointerEvent),
     /// `El::on_link_hover`: the text, hovered link id (or `None` on leave), hit line box
@@ -385,12 +394,13 @@ impl RuntimeCore {
                 if let Some(cold) = one.cold.as_deref_mut() { cold.select_from_change = cold.select.is_some(); }
                 true
             }
-            Action::Press(path, button, touch, point) => {
+            Action::Press(path, button, touch, point, source) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_press.clone()) else { return false };
                 log_event!(self, "press {path}");
                 one.button = button;
                 one.touch_tap = touch;
                 one.press_point = point.map(Box::new);
+                one.assistive_press = source == PressSource::Assistive;
                 f(app.states(), one);
                 true
             }
@@ -418,8 +428,9 @@ impl RuntimeCore {
                 f(app.states(), button, point, one);
                 true
             }
-            Action::Link(path, k, button) => {
+            Action::Link(path, k, button, source) => {
                 one.button = button;
+                one.assistive_press = source == PressSource::Assistive;
                 self.press_link(app, &path, k, one)
             }
             Action::LinkSecondary(path, k, point) => self.secondary_press_link_or_menu(app, &path, k, point, one),
@@ -797,22 +808,22 @@ impl RuntimeCore {
         self.frame.queue.retain(|a| !matches!(a, Action::AfterPresented(..)));
     }
 
-    #[cfg(test)]
+    #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
     pub(crate) fn queue_a11y_press(&mut self, path: String) {
-        self.frame.queue.push(Action::Press(path, crate::PointerButton::Primary, false, None));
+        self.frame.queue.push(Action::Press(path, crate::PointerButton::Primary, false, None, PressSource::Assistive));
     }
     pub(in crate::runtime) fn queue_a11y_press_fenced(&mut self, path: String, fence: crate::a11y::semantic::QueuedActionFence) {
-        self.frame.queue.push_a11y(Action::Press(path, crate::PointerButton::Primary, false, None), fence);
+        self.frame.queue.push_a11y(Action::Press(path, crate::PointerButton::Primary, false, None, PressSource::Assistive), fence);
     }
     pub(in crate::runtime) fn queue_a11y_secondary_press_fenced(&mut self, path: String, ev: PointerEvent, fence: crate::a11y::semantic::QueuedActionFence) {
         self.frame.queue.push_a11y(Action::SecondaryPress(path, ev), fence);
     }
-    #[cfg(test)]
+    #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
     pub(crate) fn queue_a11y_link(&mut self, path: String, link: usize) {
-        self.frame.queue.push(Action::Link(path, link, crate::PointerButton::Primary));
+        self.frame.queue.push(Action::Link(path, link, crate::PointerButton::Primary, PressSource::Assistive));
     }
     pub(in crate::runtime) fn queue_a11y_link_fenced(&mut self, path: String, link: usize, fence: crate::a11y::semantic::QueuedActionFence) {
-        self.frame.queue.push_a11y(Action::Link(path, link, crate::PointerButton::Primary), fence);
+        self.frame.queue.push_a11y(Action::Link(path, link, crate::PointerButton::Primary, PressSource::Assistive), fence);
     }
     pub(in crate::runtime) fn queue_a11y_link_secondary_fenced(&mut self, path: String, link: usize, ev: PointerEvent, fence: crate::a11y::semantic::QueuedActionFence) {
         self.frame.queue.push_a11y(Action::LinkSecondary(path, link, ev), fence);

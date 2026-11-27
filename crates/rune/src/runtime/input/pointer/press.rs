@@ -271,7 +271,7 @@ impl RuntimeCore {
         let on_down = !touch && n.handlers.press_on_down && n.handlers.on_press.is_some();
         if on_down {
             let point = self.pointer_event(ti, x, y).with_touch(false);
-            self.frame.queue.push_press(Action::Press(path.clone(), crate::PointerButton::Primary, false, Some(point)), activation);
+            self.frame.queue.push_press(Action::Press(path.clone(), crate::PointerButton::Primary, false, Some(point), PressSource::Pointer), activation);
         }
         let click_slop = n.handlers.click_slop.filter(|_| !touch);
         let mut held = capture::Held::new(path.clone(), d, crate::PointerButton::Primary, (x, y), now, second, drag_out).on_link(link).pressed_on_down(on_down).drag_handler(drag_handler).activation(activation).velocity(self.start_drag_velocity(touch));
@@ -476,7 +476,7 @@ impl RuntimeCore {
         let double_press = has_double && inside && click && button == crate::PointerButton::Primary && double;
         let point = (press || middle || double_press).then(|| self.pointer_event(i, x, y).with_touch(held.touch));
         if press {
-            self.frame.queue.push_press(Action::Press(path.clone(), button, held.touch, point), activation);
+            self.frame.queue.push_press(Action::Press(path.clone(), button, held.touch, point, PressSource::Pointer), activation);
         }
         if middle {
             self.frame.queue.push_press(Action::MiddlePress(path.clone(), point), activation);

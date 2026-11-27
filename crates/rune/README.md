@@ -105,7 +105,9 @@ libraries are linked (clipboard then uses `wl-clipboard-rs` over Wayland data-co
 - **Queued handlers:** `.on_press(|s: &mut S| ..)`, `.on_press(|s: &mut S, tx: &mut Tx| ..)`, and
   `.on_drag(|s, drag, tx| ..)` queue mutations between frames with `&mut S`, then re-run `view`
   and retarget spring tracks. Pointer hover and press states retarget tracks directly without
-  re-running `view`.
+  re-running `view`. Press and link handlers can use `Tx::assistive_press()` to distinguish an
+  accessibility action (including activation through the web accessibility mirror) from input
+  Rune handles directly.
 - **High-frequency values (`Live<T>`):** scroll offsets, zoom, audio meters, and canvas pan/scale
   bind directly through `Live<f32>` (`El::live_opacity`, `El::live_translate`, `El::live_scale`)
   and `Tx::live_only()` with zero view commits per frame (see `examples/live-values`). Scaling
