@@ -117,6 +117,32 @@ fn two_carets_blink_together_without_extra_wakes() {
 }
 
 #[test]
+fn refocus_shows_both_hidden_carets_for_a_full_half() {
+    let mut rt = runtime_with_carets(true);
+    let mut t = 0.0;
+    sleep_until(&mut rt, &mut t, 0.5);
+    assert_eq!(drawn_carets(&rt), 0);
+
+    // Both focus changes can arrive before a frame forgets the old phase.
+    rt.window_focus(false);
+    rt.window_focus(true);
+    sleep_until(&mut rt, &mut t, 0.625);
+    assert_eq!(drawn_carets(&rt), 2, "refocus restarts both carets shown");
+    assert_eq!(rt.wake_deadline(), Some(1.125));
+    sleep_until(&mut rt, &mut t, 1.125);
+    assert_eq!(drawn_carets(&rt), 0);
+
+    rt.window_focus(false);
+    sleep_until(&mut rt, &mut t, 1.25);
+    assert_eq!(drawn_carets(&rt), 0, "an inactive window draws no caret");
+    assert_eq!(rt.wake_deadline(), None);
+    rt.window_focus(true);
+    sleep_until(&mut rt, &mut t, 1.375);
+    assert_eq!(drawn_carets(&rt), 2);
+    assert_eq!(rt.wake_deadline(), Some(1.875));
+}
+
+#[test]
 fn typing_shows_the_caret_and_restarts_the_cycle() {
     let mut rt = runtime();
     let mut t = 0.0;
