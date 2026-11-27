@@ -109,7 +109,7 @@ impl RuntimeCore {
         let target_path = tn.path.to_string();
         let point = Some(self.pointer_event(ti, x, y).with_touch(false));
         self.frame.queue.push_press(
-            Action::Press(target_path, crate::PointerButton::Primary, false, point, 1),
+            Action::Press(target_path, crate::PointerButton::Primary, false, point, 1, crate::runtime::input::action::PressSource::Pointer),
             activation,
         );
     }
@@ -248,7 +248,7 @@ impl RuntimeCore {
         let double_press = has_double && inside && click && !text_drag_was_active && button == crate::PointerButton::Primary && double;
         let point = (press || middle || double_press).then(|| self.pointer_event(i, x, y).with_touch(held.touch));
         if press {
-            self.frame.queue.push_press(Action::Press(path.clone(), button, held.touch, point, press_clicks), activation);
+            self.frame.queue.push_press(Action::Press(path.clone(), button, held.touch, point, press_clicks, crate::runtime::input::action::PressSource::Pointer), activation);
         } else if menu_drag_release && moved && !left && !selected && !text_drag_was_active && !has_drag {
             self.queue_menu_drag_release(i, x, y, activation);
         }

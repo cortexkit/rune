@@ -475,7 +475,7 @@ impl RuntimeCore {
         self.begin_pressing_observer();
         if let Some(point) = on_down_point {
             self.frame.queue.push_press(
-                Action::Press(path.to_string(), crate::PointerButton::Primary, false, Some(point), clicks),
+                Action::Press(path.to_string(), crate::PointerButton::Primary, false, Some(point), clicks, crate::runtime::input::action::PressSource::Pointer),
                 activation,
             );
         }

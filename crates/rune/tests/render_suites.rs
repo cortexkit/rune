@@ -46,6 +46,7 @@ pub mod a11y {
     mod actions_tests;
     mod announce_tests;
     mod aria_tests;
+    mod assistive_press_tests;
     mod auto_complete_tests;
     mod checked_tests;
     mod config_tests;

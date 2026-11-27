@@ -204,6 +204,7 @@ impl RuntimeCore {
             true,
             press_point,
             1,
+            crate::runtime::input::action::PressSource::Pointer,
         ));
         true
     }

@@ -268,7 +268,7 @@ impl RuntimeCore {
                 }
                 true
             }
-            Action::Press(path, button, touch, point, clicks) => {
+            Action::Press(path, button, touch, point, clicks, source) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_press.clone()) else {
                     return false;
                 };
@@ -277,6 +277,7 @@ impl RuntimeCore {
                 one.touch_tap = touch;
                 one.press_point = point.map(Box::new);
                 one.press_clicks = clicks;
+                one.assistive_press = source == PressSource::Assistive;
                 f(app.states(), one);
                 true
             }
@@ -354,11 +355,12 @@ impl RuntimeCore {
                 f(app.states(), one);
                 true
             }
-            Action::Link(path, k, button, touch, point, clicks) => {
+            Action::Link(path, k, button, touch, point, clicks, source) => {
                 one.button = button;
                 one.touch_tap = touch;
                 one.press_point = point.map(Box::new);
                 one.press_clicks = clicks;
+                one.assistive_press = source == PressSource::Assistive;
                 self.press_link(app, &path, k, one)
             }
             Action::LinkSecondary(path, k, point, from_pointer, clicks) => {

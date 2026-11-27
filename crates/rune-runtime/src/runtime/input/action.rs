@@ -31,6 +31,16 @@ use queue::{handler_name_for, stall_path};
     CommitContent(Option<String>),
 }
 
+/// How a queued button or link press reached Rune.
+#[doc(hidden)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PressSource {
+    /// Direct pointer input, including a touch tap.
+    Pointer,
+    /// A native accessibility action or an activation from the web accessibility mirror.
+    Assistive,
+}
+
 #[doc(hidden)] pub enum Action {
     WindowFocus(bool),
     Physical(
@@ -77,7 +87,7 @@ use queue::{handler_name_for, stall_path};
     VisibleGone(types::NodePath, crate::el::WindowFocusFn),
     /// `El::on_intersection`: the element crossed a configured ratio threshold.
     Intersection(types::NodePath, crate::IntersectionEntry),
-    Press(String, crate::PointerButton, bool, Option<PointerEvent>, u32), // true for a touch tap, consecutive press count
+    Press(String, crate::PointerButton, bool, Option<PointerEvent>, u32, PressSource), // true for a touch tap, consecutive press count
     DoublePress(String, bool, Option<PointerEvent>, u32),                 // true for a touch double tap, consecutive press count
     /// `El::on_middle_press`.
     MiddlePress(String, Option<PointerEvent>, u32),
@@ -87,8 +97,8 @@ use queue::{handler_name_for, stall_path};
     AnyPress(types::NodePath, crate::PointerButton, PointerEvent),
     /// `El::on_press_within`: container button-down observer queued after focus moves.
     PressWithin(types::NodePath, crate::PointerButton),
-    /// A text's link, the button that clicked it, whether it was a touch tap, its pointer point, and consecutive press count.
-    Link(String, usize, crate::PointerButton, bool, Option<PointerEvent>, u32),
+    /// A text's link, the button that clicked it, touch tap, pointer point, consecutive press count, and source.
+    Link(String, usize, crate::PointerButton, bool, Option<PointerEvent>, u32, PressSource),
     /// `El::on_link_secondary`: the text, its link, the press, whether a real pointer triggered it, and consecutive press count.
     LinkSecondary(String, usize, PointerEvent, bool, u32),
     /// `El::on_link_hover`: the text, hovered link id (or `None` on leave), hit line box

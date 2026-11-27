@@ -4,8 +4,6 @@
 use super::{A11yItem, RuntimeCore};
 #[allow(unused_imports)]
 use crate::runtime::web::ext::*;
-#[cfg(any(any(test, feature = "test-helpers"), target_arch = "wasm32"))]
-use crate::runtime::Action;
 
 #[allow(dead_code)]
 #[doc(hidden)]
@@ -65,7 +63,7 @@ impl WebA11yActionsCoreExt for RuntimeCore {
                 }
                 if self.tree.node(i).handlers.on_press.is_some() {
                     if self.node_press_disabled(i) { return false; }
-                    self.frame.queue.push(Action::Press(path.to_owned(), crate::PointerButton::Primary, false, None, 0));
+                    self.queue_a11y_press(path.to_owned());
                     true
                 } else if self.node_disabled(i) {
                     false
@@ -80,7 +78,7 @@ impl WebA11yActionsCoreExt for RuntimeCore {
                 let Some(k) = event["link"].as_u64().and_then(|n| usize::try_from(n).ok()) else { return false };
                 let Some(i) = self.live(path) else { return false };
                 if self.node_disabled(i) || !self.allowed(i) || self.tree.node(i).text().is_none_or(|t| k >= t.cold.links.len()) { return false; }
-                self.frame.queue.push(Action::Link(path.to_owned(), k, crate::PointerButton::Primary, false, None, 0));
+                self.queue_a11y_link(path.to_owned(), k);
                 true
             }
             Some("a11y_custom") => {

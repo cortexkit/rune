@@ -617,7 +617,7 @@ impl RuntimeCore {
         let Some(i) = self.tree.find_path(path, |_| true) else { return };
         if self.link_at(i, x, y) == Some(k) {
             let point = Some(self.pointer_event(i, x, y).with_touch(touch));
-            self.frame.queue.push_press(Action::Link(path.to_owned(), k, button, touch, point, clicks), activation);
+            self.frame.queue.push_press(Action::Link(path.to_owned(), k, button, touch, point, clicks, crate::runtime::input::action::PressSource::Pointer), activation);
         }
     }
 

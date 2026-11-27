@@ -154,6 +154,8 @@ pub struct Tx {
     #[doc(hidden)] pub touch_tap: bool,
     /// [`Tx::press_activation`].
     #[doc(hidden)] pub press_activation: Option<PressActivation>,
+    /// The current press handler was reached through an accessibility action.
+    #[doc(hidden)] pub assistive_press: bool,
     /// `Tx::press_point`.
     #[doc(hidden)] pub press_point: Option<Box<PointerEvent>>,
     /// Modifier keys held as the handler runs.
@@ -282,7 +284,7 @@ impl Tx {
             key_base: _, focused: _, text_focused: _, focused_path: _, focused_link: _,
             hover: _, unprompted: _, drag_id: _, drop_point: _, drag_paths: _, drag_mods: _,
             drag_operations: _, drop_operation: _, button: _, pressing: _, touch_tap: _,
-            press_activation: _, press_point: _, mods: _, key_modifier_state: _,
+            press_activation: _, assistive_press: _, press_point: _, mods: _, key_modifier_state: _,
             key_platform: _, focus_visible: _, keyboard_focus_only: _,
             keyboard_cues_latched: _, assistive: _, system_screen_reader: _, window_hidden: _, open_urls_natively: _, window_key: _,
             window_maximized: _, pointer_mode: _, raw_pointer: _, by_keys: _, selection: _,

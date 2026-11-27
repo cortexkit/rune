@@ -435,7 +435,7 @@ fn action_live_only_takes_precedence_over_retained_only_and_strips_motion() {
             let (core, mut app) = rt.split_mut();
             core.run_action(
                 &mut app,
-                super::Action::Press(btn.clone(), PointerButton::Primary, false, None, 1),
+                super::Action::Press(btn.clone(), PointerButton::Primary, false, None, 1, super::PressSource::Pointer),
                 None,
                 None,
                 &mut frame_tx,

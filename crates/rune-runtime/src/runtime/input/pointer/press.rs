@@ -470,7 +470,7 @@ impl RuntimeCore {
             self.frame.queue.push_press(Action::Drag(path.clone(), d, crate::PointerButton::Primary), activation);
         }
         if let Some(point) = on_down_point {
-            self.frame.queue.push_press(Action::Press(path.to_string(), crate::PointerButton::Primary, false, Some(point), clicks), activation);
+            self.frame.queue.push_press(Action::Press(path.to_string(), crate::PointerButton::Primary, false, Some(point), clicks, crate::runtime::input::action::PressSource::Pointer), activation);
         }
         if !touch && prev_pos.is_some_and(|p| p != (x, y)) {
             self.refresh_hover(x, y);

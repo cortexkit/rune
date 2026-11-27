@@ -99,13 +99,13 @@ impl RuntimeCore {
         #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
         push #[doc(hidden)] pub fn queue_a11y(path: String, act: A11yAct) => Action::A11y(path, act);
         fenced #[doc(hidden)] pub fn queue_a11y_fenced(path: String, act: A11yAct) => Action::A11y(path, act);
-        #[cfg(any(test, feature = "test-helpers"))]
-        push #[doc(hidden)] pub fn queue_a11y_press(path: String) => Action::Press(path, PointerButton::Primary, false, None, 0);
-        fenced #[doc(hidden)] pub fn queue_a11y_press_fenced(path: String) => Action::Press(path, PointerButton::Primary, false, None, 0);
+        #[cfg(any(test, feature = "test-helpers", target_arch = "wasm32"))]
+        push #[doc(hidden)] pub fn queue_a11y_press(path: String) => Action::Press(path, PointerButton::Primary, false, None, 0, PressSource::Assistive);
+        fenced #[doc(hidden)] pub fn queue_a11y_press_fenced(path: String) => Action::Press(path, PointerButton::Primary, false, None, 0, PressSource::Assistive);
         fenced #[doc(hidden)] pub fn queue_a11y_secondary_press_fenced(path: String, ev: PointerEvent) => Action::SecondaryPress(path, ev, 0);
-        #[cfg(any(test, feature = "test-helpers"))]
-        push #[doc(hidden)] pub fn queue_a11y_link(path: String, link: usize) => Action::Link(path, link, PointerButton::Primary, false, None, 0);
-        fenced #[doc(hidden)] pub fn queue_a11y_link_fenced(path: String, link: usize) => Action::Link(path, link, PointerButton::Primary, false, None, 0);
+        #[cfg(any(test, feature = "test-helpers", target_arch = "wasm32"))]
+        push #[doc(hidden)] pub fn queue_a11y_link(path: String, link: usize) => Action::Link(path, link, PointerButton::Primary, false, None, 0, PressSource::Assistive);
+        fenced #[doc(hidden)] pub fn queue_a11y_link_fenced(path: String, link: usize) => Action::Link(path, link, PointerButton::Primary, false, None, 0, PressSource::Assistive);
         fenced #[doc(hidden)] pub fn queue_a11y_link_secondary_fenced(path: String, link: usize, ev: PointerEvent) => Action::LinkSecondary(path, link, ev, false, 0);
     }
 
