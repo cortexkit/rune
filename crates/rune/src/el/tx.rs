@@ -118,6 +118,8 @@ pub struct Tx {
     pub(crate) touch_tap: bool,
     /// [`Tx::press_activation`].
     pub(crate) press_activation: Option<PressActivation>,
+    /// The current press handler was reached through an accessibility action.
+    pub(crate) assistive_press: bool,
     /// `Tx::press_point`.
     pub(crate) press_point: Option<PointerEvent>,
     /// Modifier keys held as the handler runs.
