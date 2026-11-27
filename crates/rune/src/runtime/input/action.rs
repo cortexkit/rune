@@ -11,6 +11,15 @@ pub(in crate::runtime) use queue::{ActionQueue, ActionResult, ModifiersSnapshot,
 #[cfg(debug_assertions)]
 use queue::{handler_name, stall_path};
 
+/// How a queued button or link press reached Rune.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::runtime) enum PressSource {
+    /// Direct pointer input, including a touch tap.
+    Pointer,
+    /// An AccessKit action or an activation from the web accessibility mirror.
+    Assistive,
+}
+
 pub(in crate::runtime) enum Action {
     WindowFocus(bool),
     Physical(crate::PhysicalInput, Option<physical_dispatch::Fallback>, Option<crate::Modifier>),
@@ -41,14 +50,14 @@ pub(in crate::runtime) enum Action {
     Visible(String, bool),
     /// `El::on_intersection`: the element crossed a configured ratio threshold.
     Intersection(String, crate::IntersectionEntry),
-    Press(String, crate::PointerButton, bool, Option<PointerEvent>), // true for a touch tap
+    Press(String, crate::PointerButton, bool, Option<PointerEvent>, PressSource), // true for a touch tap
     DoublePress(String, bool, Option<PointerEvent>), // true for a touch double tap
     /// `El::on_middle_press`.
     MiddlePress(String, Option<PointerEvent>),
     /// `El::on_any_press`: passive window-wide mouse button-down observer.
     AnyPress(String, crate::PointerButton, PointerEvent),
     /// A text's link and the button that clicked it (the primary or the middle).
-    Link(String, usize, crate::PointerButton),
+    Link(String, usize, crate::PointerButton, PressSource),
     /// `El::on_link_secondary`: the text, its link and the press.
     LinkSecondary(String, usize, PointerEvent),
     /// `El::on_link_hover`: the text, hovered link id (or `None` on leave), hit line box

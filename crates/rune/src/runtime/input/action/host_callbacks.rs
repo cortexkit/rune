@@ -85,13 +85,13 @@ impl RuntimeCore {
         #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
         push pub(crate) fn queue_a11y(path: String, act: A11yAct) => Action::A11y(path, act);
         fenced pub(in crate::runtime) fn queue_a11y_fenced(path: String, act: A11yAct) => Action::A11y(path, act);
-        #[cfg(test)]
-        push pub(crate) fn queue_a11y_press(path: String) => Action::Press(path, PointerButton::Primary, false, None);
-        fenced pub(in crate::runtime) fn queue_a11y_press_fenced(path: String) => Action::Press(path, PointerButton::Primary, false, None);
+        #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
+        push pub(crate) fn queue_a11y_press(path: String) => Action::Press(path, PointerButton::Primary, false, None, super::PressSource::Assistive);
+        fenced pub(in crate::runtime) fn queue_a11y_press_fenced(path: String) => Action::Press(path, PointerButton::Primary, false, None, super::PressSource::Assistive);
         fenced pub(in crate::runtime) fn queue_a11y_secondary_press_fenced(path: String, ev: PointerEvent) => Action::SecondaryPress(path, ev);
-        #[cfg(test)]
-        push pub(crate) fn queue_a11y_link(path: String, link: usize) => Action::Link(path, link, PointerButton::Primary);
-        fenced pub(in crate::runtime) fn queue_a11y_link_fenced(path: String, link: usize) => Action::Link(path, link, PointerButton::Primary);
+        #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
+        push pub(crate) fn queue_a11y_link(path: String, link: usize) => Action::Link(path, link, PointerButton::Primary, super::PressSource::Assistive);
+        fenced pub(in crate::runtime) fn queue_a11y_link_fenced(path: String, link: usize) => Action::Link(path, link, PointerButton::Primary, super::PressSource::Assistive);
         fenced pub(in crate::runtime) fn queue_a11y_link_secondary_fenced(path: String, link: usize, ev: PointerEvent) => Action::LinkSecondary(path, link, ev);
     }
 

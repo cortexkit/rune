@@ -142,12 +142,13 @@ impl RuntimeCore {
                 if let Some(cold) = one.cold.as_deref_mut() { cold.select_from_change = cold.select.is_some(); }
                 true
             }
-            Action::Press(path, button, touch, point) => {
+            Action::Press(path, button, touch, point, source) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_press.clone()) else { return false };
                 log_event!(self, "press {path}");
                 one.button = button;
                 one.touch_tap = touch;
                 one.press_point = point.map(Box::new);
+                one.assistive_press = source == super::PressSource::Assistive;
                 f(app.states(), one);
                 true
             }
@@ -175,7 +176,11 @@ impl RuntimeCore {
                 f(app.states(), button, point, one);
                 true
             }
-            Action::Link(path, k, button) => { one.button = button; self.press_link(app, &path, k, one) }
+            Action::Link(path, k, button, source) => {
+                one.button = button;
+                one.assistive_press = source == super::PressSource::Assistive;
+                self.press_link(app, &path, k, one)
+            }
             Action::LinkSecondary(path, k, point) => self.secondary_press_link_or_menu(app, &path, k, point, one),
             Action::LinkHover(path, url, rect, pressing) => {
                 one.pressing = pressing;
