@@ -486,6 +486,7 @@ fn tx_targets_viewport_direct(tx: &Tx, scroll_path: &str) -> bool {
     };
     cold.scroll_bottom.iter().any(|(k, _)| path_matches_selector(scroll_path, k))
         || cold.scroll_pages.iter().any(|(k, _, _)| path_matches_selector(scroll_path, k))
+        || cold.scroll_deltas.iter().any(|(k, _, dy)| *dy != 0.0 && path_matches_selector(scroll_path, k))
         || cold.scroll_offsets.iter().any(|r| {
             r.y.is_some()
                 && r.anchor == ScrollKeyAnchor::None
