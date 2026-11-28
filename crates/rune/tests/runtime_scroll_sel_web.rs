@@ -162,6 +162,8 @@ pub mod runtime {
             use crate::runtime::scroll_mode::{self as mode, Event as ModeEvent};
             #[allow(unused_imports)]
             pub use rune_runtime::runtime::scroll::offset::*;
+            #[path = "scroll/scroll_by_tests.rs"]
+            mod scroll_by_tests;
             #[path = "scroll/offset_tests.rs"]
             mod tests;
         }

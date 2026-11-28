@@ -651,7 +651,7 @@ impl RuntimeCore {
         }
         let cold = tx.cold.as_deref_mut().expect("scrolls checked");
         let global_dest = !cold.scroll_pages.is_empty() || !cold.scroll_flings.is_empty();
-        let destination = global_dest || !cold.scroll_bottom.is_empty() || !cold.scroll_offsets.is_empty();
+        let destination = global_dest || !cold.scroll_bottom.is_empty() || !cold.scroll_offsets.is_empty() || !cold.scroll_deltas.is_empty();
         let holds = std::mem::take(&mut cold.scroll_holds);
         if !cold.scroll_stops.is_empty() { self.stop_scrolls(std::mem::take(&mut cold.scroll_stops)); }
         if !cold.scroll_shifts.is_empty() { self.apply_scroll_shifts(std::mem::take(&mut cold.scroll_shifts)); }
@@ -679,6 +679,7 @@ impl RuntimeCore {
                 if !cold.scroll_bottom.is_empty() { self.scroll_to_bottom(app, std::mem::take(&mut cold.scroll_bottom)); }
                 if !cold.scroll_pages.is_empty() { self.scroll_pages(app, std::mem::take(&mut cold.scroll_pages), snaps); }
                 if !cold.scroll_offsets.is_empty() { self.scroll_to_offsets(app, std::mem::take(&mut cold.scroll_offsets)); }
+                if !cold.scroll_deltas.is_empty() { self.scroll_by_deltas(app, std::mem::take(&mut cold.scroll_deltas)); }
                 if !cold.scroll_flings.is_empty() { self.apply_scroll_flings(std::mem::take(&mut cold.scroll_flings), snaps); }
                 if global_dest { self.scroll.requests.step(Event::Destination); }
             }

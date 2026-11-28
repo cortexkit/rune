@@ -131,6 +131,75 @@ impl RuntimeCore {
         released
     }
 
+    /// Land relative requests before mounting rows. Reapplying their offsets after measurement
+    /// would overwrite the anchor adjustment that keeps the reader's place.
+    pub(super) fn scroll_by_deltas(
+        &mut self, app: &mut dyn AppDriver, requests: Vec<(String, f32, f32)>,
+    ) {
+        let mut deltas: Vec<(usize, f64, f64)> = Vec::new();
+        for (key, dx, dy) in requests {
+            let Some(i) = self.scroll_viewport_on(&key, true, true) else { continue };
+            if let Some((_, x, y)) = deltas.iter_mut().find(|(viewport, ..)| *viewport == i) {
+                *x += f64::from(dx);
+                *y += f64::from(dy);
+            } else {
+                deltas.push((i, f64::from(dx), f64::from(dy)));
+            }
+        }
+        let mut starts = Vec::new();
+        let mut ends = Vec::new();
+        let mut moved = Vec::new();
+        let source = crate::ScrollSource::Programmatic;
+        for (i, dx, dy) in deltas {
+            let node = self.tree.node(i);
+            let (id, axes, stick) = (node.id, node.scroll_axes, node.scroll.is_some_and(|s| s.stick_bottom));
+            if axes.x() && dx != 0.0 && !dx.is_nan() {
+                self.interrupt_scroll_coast(Some((id, true)));
+            }
+            if axes.y() && dy != 0.0 && !dy.is_nan() {
+                self.scroll.cancel_viewport(self.tree.node(i).path.as_str(), Some(id));
+                self.interrupt_scroll_coast(Some((id, false)));
+            }
+            let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue };
+            st.spring = None;
+            st.x.motion = XMotion::Rest;
+            if axes.x() && dx != 0.0 && !dx.is_nan() {
+                let before = st.x.offset;
+                st.x.offset = (before + dx).clamp(0.0, st.x.max);
+                st.tween[0] = None;
+                st.moved();
+                if st.x.offset != before { st.note_source(source); }
+            }
+            if axes.y() && dy != 0.0 && !dy.is_nan() {
+                st.fold_slack();
+                let to = st.offset + dy;
+                st.land_delta_y(to, stick, source);
+                if dy < 0.0 && to <= 0.0 { starts.push(id); }
+                if !stick && dy > 0.0 && to >= st.max {
+                    // Pin just long enough to mount and measure the tail.
+                    st.pin();
+                    ends.push(id);
+                }
+            } else {
+                st.halt();
+            }
+            moved.push(id);
+        }
+        if self.virtual_window_changed() {
+            self.commit_virtual_scroll(app, &Tx { commit: Commit::Instant, ..Tx::default() });
+            if !ends.is_empty() { self.step_scroll(0.0); }
+            // A first row that opts out of anchoring must still be shown after a jump to the start.
+            for id in starts {
+                if let Some(st) = self.scroll.scrolls.get_mut(&id) { st.offset = 0.0; }
+            }
+        }
+        for id in ends {
+            if let Some(st) = self.scroll.scrolls.get_mut(&id) { st.land_delta_y(st.max, false, source); }
+        }
+        self.materialize_eager_scroll_culls();
+        for id in moved { crate::runtime::hooks::paint::snap_rigid(&mut self.paint, id); }
+    }
+
     /// Each request moves the viewport keyed (or pathed) by its key, or the nearest one around
     /// it that scrolls an axis it asks for, clamped to its content. Axes the viewport doesn't
     /// scroll are left alone.
@@ -650,6 +719,14 @@ impl ScrollState {
     #[doc(hidden)] pub fn land(&mut self, stick: bool) {
         self.tween[1] = None;
         if stick && self.offset >= self.max - 0.5 { self.pin() } else { let _ = mode::step(&mut self.mode, mode::Event::Rest); }
+    }
+
+    fn land_delta_y(&mut self, to: f64, stick: bool, source: crate::ScrollSource) {
+        let before = self.offset;
+        self.offset = to.clamp(0.0, self.max);
+        self.moved();
+        if self.offset != before { self.note_source(source); }
+        self.land(stick);
     }
 
     /// An app's instant scroll landed less than `scroll_nudge::NUDGE_HOLD` ago: content moved

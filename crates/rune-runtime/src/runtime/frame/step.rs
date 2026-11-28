@@ -468,6 +468,7 @@ impl RuntimeCore {
                 .iter()
                 .find(|r| tx.commit.snaps() || r.glide.is_none())
                 .map(|r| r.key.clone())
+                .or_else(|| cold.scroll_deltas.first().map(|(key, ..)| key.clone()))
         });
         self.edit.caret_follow_check = None;
         let follow = std::mem::take(&mut self.edit.caret_follow);

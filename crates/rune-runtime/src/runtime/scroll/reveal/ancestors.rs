@@ -118,6 +118,14 @@ impl RuntimeCore {
                 out.skip_viewport(n.id, want_x && n.scroll_axes.x(), want_y && n.scroll_axes.y());
             }
         }
+        for (key, dx, dy) in &cold.scroll_deltas {
+            let want_x = dx.is_finite() && *dx != 0.0;
+            let want_y = dy.is_finite() && *dy != 0.0;
+            if let Some(v) = ancestor_viewport_on(key, want_x, want_y) {
+                let n = self.tree.node(v);
+                out.skip_viewport(n.id, want_x && n.scroll_axes.x(), want_y && n.scroll_axes.y());
+            }
+        }
         for (k, [vx, vy], _) in &cold.scroll_flings {
             let (vx, vy) = (
                 super::super::fling::sanitize_fling_velocity(*vx),

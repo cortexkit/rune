@@ -187,6 +187,8 @@ tx_cold_fields! {
             scroll_pages: Vec<(String, i32, crate::ScrollSource)>,
             /// Scroll viewports to move to offsets (`Tx::scroll_to` and kin).
             scroll_offsets: Vec<crate::runtime::ScrollRequest>,
+            /// Scroll viewports to move by a distance: (key, dx, dy).
+            scroll_deltas: Vec<(String, f32, f32)>,
             /// Scroll viewports to release into decaying momentum (`Tx::fling` / `Tx::fling_with`): (key, velocity, options).
             scroll_flings: Vec<(String, [f32; 2], crate::el::ScrollFling)>,
             /// Scroll viewports whose offset and active smooth-scroll target to shift (`Tx::shift_scroll_ends`):
@@ -519,6 +521,7 @@ impl TxCold {
             || !self.scroll_bottom.is_empty()
             || !self.scroll_pages.is_empty()
             || !self.scroll_offsets.is_empty()
+            || !self.scroll_deltas.is_empty()
             || !self.scroll_flings.is_empty()
             || !self.scroll_shifts.is_empty()
             || self.scroll_holds.iter().any(|(_, op)| op.is_some())
@@ -556,6 +559,7 @@ impl TxCold {
         self.scroll_to.iter().any(|r| element_path::in_scope(scroll_path, r.scope.as_deref()))
             || self.scroll_bottom.iter().any(|(k, _)| scroll_selector_targets(scroll_path, k))
             || self.scroll_pages.iter().any(|(k, ..)| scroll_selector_targets(scroll_path, k))
+            || self.scroll_deltas.iter().any(|(k, ..)| scroll_selector_targets(scroll_path, k))
             || self.scroll_offsets.iter().any(|r| {
                 if r.anchor != ScrollKeyAnchor::None {
                     include_anchored
@@ -575,6 +579,7 @@ impl TxCold {
         !self.scroll_bottom.is_empty()
             || !self.scroll_pages.is_empty()
             || !self.scroll_offsets.is_empty()
+            || !self.scroll_deltas.is_empty()
             || !self.scroll_flings.is_empty()
             || !self.scroll_shifts.is_empty()
             || !self.scroll_stops.is_empty()

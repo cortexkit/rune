@@ -328,6 +328,7 @@ impl Tx {
     #[doc(hidden)] pub fn is_only_instant_vertical_scroll_offsets(&self) -> bool {
         let Some(cold) = self.cold() else { return false };
         !cold.scroll_offsets.is_empty()
+            && cold.scroll_deltas.is_empty()
             && cold.scroll_offsets.iter().all(|r| {
                 r.x.is_none()
                     && r.y.is_some()
@@ -379,7 +380,7 @@ impl Tx {
     }
 
     /// Whether a scroll this change asked for moves a viewport: a reveal, an end, a page or
-    /// an offset (a stop or a hold doesn't).
+    /// an absolute or relative offset (a stop or a hold doesn't).
     #[doc(hidden)] pub fn scroll_asked(&self) -> bool {
         self.cold().is_some_and(TxCold::scroll_requested)
     }
