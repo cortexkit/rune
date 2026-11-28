@@ -1,0 +1,1 @@
+- `rune-kit`: `SegmentedControl::hug()` sizes each segment to its own content instead of giving every segment the same width.
