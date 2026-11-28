@@ -1,6 +1,6 @@
 //! Builds a [`SegmentedControl`]'s segment row, sliding indicator, and accessible items.
 
-use rune::{Color, El, el, icon, row, text};
+use rune::{Color, El, Transition, el, icon, row, text};
 
 use super::super::actions::{compose_help_with_shortcut, format_shortcut};
 use super::{Resolved, ResolvedWidth, Segment, SegmentGlyph, SegmentedControl};
@@ -91,6 +91,8 @@ fn build_root(height: f32, inset: f32, gap: f32, count: usize, rw: ResolvedWidth
         }
         ResolvedWidth::Fill => root.w_full(),
         ResolvedWidth::Fit => root.equal_columns(n),
+        // A single track measures the item row at its natural width, even in a narrow parent.
+        ResolvedWidth::Hug => root.equal_columns(1).w_fit(),
     }
 }
 
@@ -308,6 +310,7 @@ fn build_segment(
     let aria_disabled = !disabled && (ctx.aria_disabled || extra.aria_disabled);
     let visual_disabled = disabled || aria_disabled;
     let on = ctx.selected == Some(i);
+    let hug = ctx.rw == ResolvedWidth::Hug;
     let active_ink = extra.active_ink.unwrap_or(ctx.look.active_ink);
     let ink = if on {
         active_ink
@@ -339,27 +342,26 @@ fn build_segment(
 
     let seg_key = extra.key.unwrap_or_else(|| format!("segment{i}"));
     let mut seg = row()
-        .key(seg_key.as_str())
-        .shrink()
         .h(ctx.inner_h)
         .px(seg_pad_x)
         .gap(6.0)
         .center()
         .radius(ctx.inner_r);
-    seg = match (fixed_w, ctx.rw) {
-        (Some(w), _) => seg.w(w),
-        (None, ResolvedWidth::Segment(seg_w)) => seg.w(seg_w),
-        (None, ResolvedWidth::Fit) if hide_label => seg.min_w(ctx.inner_h).grow(1.0),
-        _ => seg.grow(1.0),
-    };
-    if let Some(t) = meta.tip {
-        seg = seg.help(t);
+    if !hug {
+        seg = seg.shrink();
+        seg = match (fixed_w, ctx.rw) {
+            (Some(w), _) => seg.w(w),
+            (None, ResolvedWidth::Segment(seg_w)) => seg.w(seg_w),
+            (None, ResolvedWidth::Fit) if hide_label => seg.min_w(ctx.inner_h).grow(1.0),
+            _ => seg.grow(1.0),
+        };
     }
     if let Some(glyph) = extra.glyph {
         seg = attach_glyph(seg, glyph, ctx.r.icon_size, ink, ctx.look.active_ink, hovers);
     }
     if !hide_label && !l.is_empty() {
-        let mut label = text(l).key("label").font(ctx.r.font).color(ink).truncate().a11y_hidden();
+        let label = text(l).key("label").font(ctx.r.font).color(ink).a11y_hidden();
+        let mut label = if hug { label.nowrap() } else { label.truncate() };
         if hovers {
             label = label.group_color(ctx.look.active_ink);
         }
@@ -368,6 +370,18 @@ fn build_segment(
     if let Some(trailing) = extra.trailing {
         seg = seg.child(trailing);
     }
+    if hug {
+        // The content sizes the item. The active pill sits below it and does not slide or dim.
+        let mut slot = el().h(ctx.inner_h).radius(ctx.inner_r);
+        if on {
+            let pill = el().key("indicator").h(ctx.inner_h).radius(ctx.inner_r).a11y_hidden();
+            slot = slot.child(paint_pill(pill, ctx.k, ctx.look, extra.active_fill, extra.active_border)
+                .pin(Some(0.0), Some(0.0), Some(0.0), None).transition(Transition::none()));
+        }
+        seg = slot.child(ctx.k.disabled_dim_alpha(seg, visual_disabled, 0.45));
+    }
+    seg = seg.key(seg_key.as_str());
+    if let Some(t) = meta.tip { seg = seg.help(t); }
     let mut seg = ctx.k.focus_ring_state(seg, ctx.focus_ring.width, ctx.focus_ring.offset, st == State::Focus);
     if ctx.uses_grid {
         seg = seg.grid_cell(i);
@@ -376,8 +390,8 @@ fn build_segment(
         seg = apply_fill_active(ctx.k, seg, ctx.look, extra.active_fill, extra.active_border);
     }
     let forced_hover = st == State::Hover && !on && !aria_disabled;
-    if visual_disabled || forced_hover {
-        seg = apply_disabled_or_hover(ctx.k, seg, ctx.look, visual_disabled, forced_hover);
+    if (visual_disabled && !hug) || forced_hover {
+        seg = apply_disabled_or_hover(ctx.k, seg, ctx.look, visual_disabled && !hug, forced_hover);
     }
     if hovers {
         seg = ctx.k.interactive_with(seg, ctx.look.hover_fill, ctx.k.c.pressed);
@@ -446,6 +460,7 @@ impl SegmentedControl {
     pub(super) fn control(self, k: &Kit, look: &SegmentedLook) -> El {
         let r = self.resolve(k);
         let rw = self.resolve_width(k, &r);
+        let hug = rw == ResolvedWidth::Hug;
         let sized = match rw {
             ResolvedWidth::Points(w) => self.sized(k, &r, w),
             _ => None,
@@ -501,6 +516,9 @@ impl SegmentedControl {
             .aria_disabled(self.aria_disabled)
             .container(root)
             .items(seg_items);
+        if hug {
+            segmented = segmented.internal_items_container(row().center_y().gap(gap));
+        }
         if self.as_tabs {
             segmented = segmented.as_tabs();
         }
