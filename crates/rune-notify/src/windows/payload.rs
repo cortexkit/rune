@@ -1,6 +1,7 @@
 //! Toast XML, protocol links, and their percent-encoded activation arguments.
 
 use std::fmt::Write as _;
+use std::path::{Component, Path, Prefix};
 
 use super::{ID, SCHEME, activator};
 use crate::windows_format::XmlEscaped;
@@ -8,6 +9,29 @@ use crate::{Click, Notification};
 
 /// The host of a notification link.
 const HOST: &str = "notification";
+
+fn file_uri(path: &Path) -> Option<String> {
+    let mut parts = path.components();
+    let Component::Prefix(prefix) = parts.next()? else { return None };
+    let mut uri = match prefix.kind() {
+        Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => format!("file:///{}:", char::from(drive)),
+        Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+            let server = server.to_str()?;
+            if !server.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_')) {
+                return None;
+            }
+            let mut uri = format!("file://{server}/");
+            crate::append_file_uri_path(&mut uri, share.to_str()?.as_bytes());
+            uri
+        }
+        _ => return None,
+    };
+    for part in parts.filter(|part| !matches!(part, Component::RootDir)) {
+        uri.push('/');
+        crate::append_file_uri_path(&mut uri, part.as_os_str().to_str()?.as_bytes());
+    }
+    Some(uri)
+}
 
 /// Appends the scheme's link for `n` (`<scheme>://<HOST>/<id>?<user info>`) to `out`.
 fn write_link(out: &mut String, scheme: &str, n: &Notification) {
@@ -31,8 +55,8 @@ pub(crate) fn click_from_url(url: &str) -> Option<Click> {
     Some(Click { id: unpercent(id.trim_end_matches('/')), info: decode(query) })
 }
 
-/// The toast's XML: a generic toast with the title and body, its buttons and text boxes, and no
-/// sound. Its launch arguments are the user info, or with an activation scheme the link a click
+/// The toast's XML: a generic toast with the title and body, optional image, buttons and text boxes.
+/// Its launch arguments are the user info, or with an activation scheme the link a click
 /// opens. A button's arguments are the user info with its action and the notification's id;
 /// it's a background activation when the install registered the app's activator (it reaches
 /// `serve`, or starts the app for `wait`), else a foreground one the toast's own event takes in
@@ -54,6 +78,9 @@ pub(crate) fn xml(n: &Notification, scheme: Option<&str>) -> String {
     write!(out, "><visual><binding template=\"ToastGeneric\"><text>{}</text>", XmlEscaped(&n.title)).ok();
     if !n.body.is_empty() {
         write!(out, "<text>{}</text>", XmlEscaped(&n.body)).ok();
+    }
+    if let Some(uri) = n.image_file().and_then(file_uri) {
+        write!(out, "<image placement=\"appLogoOverride\" hint-crop=\"circle\" src=\"{}\"/>", XmlEscaped(&uri)).ok();
     }
     out.push_str("</binding></visual>");
     if !n.actions.is_empty() {

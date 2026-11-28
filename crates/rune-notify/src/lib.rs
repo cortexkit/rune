@@ -84,6 +84,21 @@ use dispatch::{deliver_or_buffer, pending};
 
 use std::sync::{Arc, Mutex, OnceLock};
 
+/// Encodes a file URI path, keeping separators and valid URI path characters.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn append_file_uri_path(uri: &mut String, path: &[u8]) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    for &b in path {
+        if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'.' | b'_' | b'~' | b'&') {
+            uri.push(char::from(b));
+        } else {
+            uri.push('%');
+            uri.push(char::from(HEX[usize::from(b >> 4)]));
+            uri.push(char::from(HEX[usize::from(b & 15)]));
+        }
+    }
+}
+
 // The Apple backend: iOS and macOS share one `UNUserNotificationCenter` surface.
 #[cfg(target_os = "ios")]
 use crate::ios as apple;

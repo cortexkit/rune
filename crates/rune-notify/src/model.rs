@@ -8,6 +8,7 @@ pub struct Notification {
     pub(crate) id: String,
     pub(crate) title: String,
     pub(crate) body: String,
+    pub(crate) image: Option<PathBuf>,
     pub(crate) info: Vec<(String, String)>,
     #[cfg_attr(not(any(target_os = "ios", target_os = "linux", target_os = "macos", target_os = "windows")), allow(dead_code))]
     pub(crate) actions: Vec<Action>,
@@ -40,6 +41,23 @@ impl Notification {
     pub fn body(mut self, body: impl Into<String>) -> Self {
         self.body = body.into();
         self
+    }
+
+    /// An image file, such as a PNG. Relative paths and missing files are ignored.
+    ///
+    /// - **macOS:** shows an attachment thumbnail at the trailing edge of the banner.
+    /// - **Windows:** replaces the toast's leading app logo with a circular image.
+    /// - **Linux:** sends an image to `org.freedesktop.Notifications` without changing the app
+    ///   icon. The notification server decides how to show it; the Flatpak portal ignores it.
+    /// - **Elsewhere:** the image is ignored.
+    pub fn image(mut self, path: impl Into<PathBuf>) -> Self {
+        self.image = Some(path.into());
+        self
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    pub(crate) fn image_file(&self) -> Option<&std::path::Path> {
+        self.image.as_deref().filter(|path| path.is_absolute() && path.is_file())
     }
 
     /// A string the click hands back (`Click::info`), such as what to open.
