@@ -84,6 +84,7 @@ pub struct Segmented {
     group: ChoiceGroupMeta,
     mode: SegmentedMode,
     activation: TabActivation,
+    items_container: Option<El>,
     render_item: Option<RenderSegment>,
 }
 
@@ -96,6 +97,7 @@ impl Segmented {
             group: ChoiceGroupMeta::new(key),
             mode: SegmentedMode::Radio,
             activation: TabActivation::Automatic,
+            items_container: None,
             render_item: None,
         }
     }
@@ -137,6 +139,13 @@ impl Segmented {
         self
     }
 
+    /// Lets the styled builder size all segments in one track without moving the group role.
+    #[doc(hidden)]
+    pub fn internal_items_container(mut self, container: El) -> Self {
+        self.items_container = Some(container);
+        self
+    }
+
     /// Builds the decorated segmented-control [`El`].
     pub fn build(self) -> El {
         match self.mode {
@@ -162,6 +171,9 @@ impl Segmented {
             ));
         }
         let mut rg = RadioGroup::from_group(self.group);
+        if let Some(container) = self.items_container {
+            rg = rg.items_container(container);
+        }
         if let Some(render) = self.render_item {
             rg = rg.render_item(move |st| {
                 render(SegmentedItemState {
@@ -245,7 +257,7 @@ impl Segmented {
         {
             tabs = tabs.on_select_handler(on_select);
         }
-        let mut built = tabs.build_tablist();
+        let mut built = tabs.build_tablist_with_items_container(self.items_container);
         if self.group.disabled {
             built = built.disabled(true);
         }
@@ -302,7 +314,10 @@ impl Segmented {
             })
             .collect();
 
-        root.children(built_items)
+        match self.items_container {
+            Some(container) => root.child(container.children(built_items)),
+            None => root.children(built_items),
+        }
     }
 }
 

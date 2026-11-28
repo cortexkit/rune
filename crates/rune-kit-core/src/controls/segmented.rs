@@ -22,6 +22,8 @@ enum Width {
     Fill,
     /// Equal segments, each as wide as the widest segment needs.
     Fit,
+    /// Each segment takes its own content width.
+    Hug,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,6 +32,7 @@ enum ResolvedWidth {
     Segment(f32),
     Fill,
     Fit,
+    Hug,
 }
 
 struct Resolved {
@@ -261,6 +264,14 @@ impl SegmentedControl {
         self.width = Width::Fit;
         self
     }
+
+    /// Segments of their own width: each as wide as its icon, label and trailing element need.
+    /// The control is as wide as its segments together.
+    /// The indicator does not slide between segments in this mode.
+    pub fn hug(mut self) -> Self {
+        self.width = Width::Hug;
+        self
+    }
     /// Force a segment's visual state (hover, focus, disabled).
     pub fn segment_state(mut self, i: usize, s: State) -> Self {
         if self.states.len() <= i {
@@ -487,13 +498,14 @@ impl SegmentedControl {
             Width::Segment(w) => ResolvedWidth::Segment(w),
             Width::Fill => ResolvedWidth::Fill,
             Width::Fit => ResolvedWidth::Fit,
+            Width::Hug => ResolvedWidth::Hug,
         }
     }
 
     /// Whether every label reads whole at this width, in equal or label-sized segments
     /// ([`Self::width`]); when not, the labels are cut short with an ellipsis, so a caller can
     /// show icons instead ([`Self::icon`], [`Self::icon_only`], [`Self::help`]). Always true when
-    /// every label is hidden in [`Self::icon_only`] mode, for [`Self::fit`], for a width that
+    /// every label is hidden in [`Self::icon_only`] mode, for [`Self::fit`] or [`Self::hug`], for a width that
     /// fills the parent, and when a segment has a trailing element (its width isn't known before
     /// layout).
     pub fn labels_fit(&self, k: &Kit) -> bool {
@@ -514,7 +526,7 @@ impl SegmentedControl {
             ResolvedWidth::Segment(seg_w) => {
                 self.needs(&r).is_none_or(|need| need.iter().all(|&x| x <= seg_w + 0.01))
             }
-            ResolvedWidth::Fill | ResolvedWidth::Fit => true,
+            ResolvedWidth::Fill | ResolvedWidth::Fit | ResolvedWidth::Hug => true,
         }
     }
 
@@ -572,6 +584,9 @@ impl SegmentedControl {
     }
 }
 
+#[cfg(test)]
+#[path = "segmented_hug_tests.rs"]
+mod hug_tests;
 #[cfg(test)]
 #[path = "segmented_tests.rs"]
 mod tests;

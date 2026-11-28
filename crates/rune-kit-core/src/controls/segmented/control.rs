@@ -1,6 +1,6 @@
 //! Builds a [`SegmentedControl`]'s segment row, sliding indicator, and accessible items.
 
-use rune::{El, el, icon, row, text};
+use rune::{El, Transition, el, icon, row, text};
 
 use super::super::actions::{compose_help_with_shortcut, format_shortcut};
 use super::{ResolvedWidth, SegmentedControl};
@@ -10,6 +10,7 @@ impl SegmentedControl {
     pub(super) fn control(self, k: &Kit) -> El {
         let r = self.resolve(k);
         let rw = self.resolve_width(k, &r);
+        let hug = rw == ResolvedWidth::Hug;
         let sized = match rw {
             ResolvedWidth::Points(w) => self.sized(k, &r, w),
             _ => None,
@@ -41,6 +42,8 @@ impl SegmentedControl {
             }
             ResolvedWidth::Fill => root.w_full(),
             ResolvedWidth::Fit => root.equal_columns(n),
+            // Measure the row in one track at its natural width even in a narrow parent.
+            ResolvedWidth::Hug => root.equal_columns(1).w_fit(),
         };
         let indicator = || {
             el().key("indicator")
@@ -48,9 +51,9 @@ impl SegmentedControl {
                 .radius(inner_r)
                 .fill(c.bg_base)
                 .box_shadow(rune::Shadow { spread: 0.5, color: c.border_strong, ..Default::default() })
-                .token_motion(k.motion.control)
                 .a11y_hidden()
         };
+        let sliding_indicator = || indicator().token_motion(k.motion.control);
         match (self.selected, rw) {
             (Some(sel), ResolvedWidth::Points(w)) if !uses_grid => {
                 let (x, seg) = match &sized {
@@ -60,11 +63,11 @@ impl SegmentedControl {
                         (inset + (seg + gap) * sel as f32, seg)
                     }
                 };
-                root = root.child(indicator().w(seg).absolute(x, inset));
+                root = root.child(sliding_indicator().w(seg).absolute(x, inset));
             }
             // The indicator shares the selected segment's cell and slides between cells.
             (Some(sel), _) if uses_grid && sel < count => {
-                root = root.child(indicator().grid_cell(sel));
+                root = root.child(sliding_indicator().grid_cell(sel));
             }
             _ => {}
         }
@@ -132,21 +135,19 @@ impl SegmentedControl {
 
             let seg_key = format!("segment{i}");
             let mut seg = row()
-                .key(seg_key.clone())
-                .shrink()
                 .h(inner_h)
                 .px(seg_pad_x)
                 .gap(6.0)
                 .center()
                 .radius(inner_r);
-            seg = match (&sized, rw) {
-                (Some(ws), _) => seg.w(ws[i]),
-                (None, ResolvedWidth::Segment(seg_w)) => seg.w(seg_w),
-                (None, ResolvedWidth::Fit) if hide_label => seg.min_w(inner_h).grow(1.0),
-                _ => seg.grow(1.0),
-            };
-            if let Some(t) = tip {
-                seg = seg.help(t);
+            if !hug {
+                seg = seg.shrink();
+                seg = match (&sized, rw) {
+                    (Some(ws), _) => seg.w(ws[i]),
+                    (None, ResolvedWidth::Segment(seg_w)) => seg.w(seg_w),
+                    (None, ResolvedWidth::Fit) if hide_label => seg.min_w(inner_h).grow(1.0),
+                    _ => seg.grow(1.0),
+                };
             }
             if let Some(ic) = extra.icon {
                 let mut glyph = icon(ic, r.icon_size).key("icon").color(ink).a11y_hidden();
@@ -156,7 +157,8 @@ impl SegmentedControl {
                 seg = seg.child(glyph);
             }
             if !hide_label && !l.is_empty() {
-                let mut label = text(l).key("label").font(font).color(ink).truncate().a11y_hidden();
+                let label = text(l).key("label").font(font).color(ink).a11y_hidden();
+                let mut label = if hug { label.nowrap() } else { label.truncate() };
                 if hovers {
                     label = label.group_color(c.text_base);
                 }
@@ -164,6 +166,18 @@ impl SegmentedControl {
             }
             if let Some(trailing) = extra.trailing {
                 seg = seg.child(trailing);
+            }
+            if hug {
+                // The content sizes the focusable slot; the pill sits underneath it without dimming.
+                let mut slot = el().h(inner_h).radius(inner_r);
+                if on {
+                    slot = slot.child(indicator().pin(Some(0.0), Some(0.0), Some(0.0), None).transition(Transition::none()));
+                }
+                seg = slot.child(k.disabled_dim_alpha(seg, disabled, 0.45));
+            }
+            seg = seg.key(seg_key.clone());
+            if let Some(t) = tip {
+                seg = seg.help(t);
             }
             let mut seg = k.focus_ring_state(seg, 2.0, -2.0, st == State::Focus);
             if uses_grid {
@@ -176,7 +190,9 @@ impl SegmentedControl {
                     ..Default::default()
                 });
             }
-            seg = k.disabled_dim_alpha(seg, disabled, 0.45);
+            if !hug {
+                seg = k.disabled_dim_alpha(seg, disabled, 0.45);
+            }
             if st == State::Hover && !on {
                 seg = seg.fill(c.hover);
             }
@@ -208,6 +224,9 @@ impl SegmentedControl {
             .selected_opt(self.selected)
             .container(root)
             .items(seg_items);
+        if hug {
+            segmented = segmented.internal_items_container(row().center_y().gap(gap));
+        }
         if self.as_tabs {
             segmented = segmented.as_tabs();
         }
