@@ -1,10 +1,14 @@
-//! SegmentedControl (`@opencode/ui` navigation/segmented-control): equal segments over a layer
-//! with a sliding raised indicator.
+//! SegmentedControl (`@opencode/ui` navigation/segmented-control): a row of segments over a
+//! layer with a raised selection indicator.
 
-use rune::{El, Icon, Orientation, TextStyle, Tx, el, icon, row, text};
+use rune::{El, Icon, Orientation, TextStyle, Transition, Tx, el, icon, row, text};
 
 use super::actions::{compose_help, format_shortcut};
 use crate::{Kit, State};
+
+#[cfg(test)]
+#[path = "segmented_tests.rs"]
+mod tests;
 
 /// How wide the control is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -14,6 +18,8 @@ enum Width {
     Fill,
     /// Equal segments, each as wide as the widest segment needs.
     Fit,
+    /// Each segment takes its own content width.
+    Hug,
 }
 
 #[derive(Default)]
@@ -33,7 +39,7 @@ fn label_font(k: &Kit) -> TextStyle {
     TextStyle { line_height: 13.0, ..k.ty.ui }
 }
 
-/// A horizontal row of mutually exclusive segments with a sliding raised indicator.
+/// A horizontal row of mutually exclusive segments with a raised indicator.
 ///
 /// Builds a WAI-ARIA `radiogroup` of `radio` segments by default, or a `tablist` of `tab`
 /// segments with [`Self::as_tabs`].
@@ -48,7 +54,7 @@ fn label_font(k: &Kit) -> TextStyle {
 ///     .trailing(0, Badge::new("3").build(&k))
 ///     .help(0, "Review comments")
 ///     .shortcut(0, "cmd+1")
-///     .fit()
+///     .hug()
 ///     .build(&k)
 /// # ;
 /// ```
@@ -104,6 +110,13 @@ impl SegmentedControl {
     /// Equal segments, each as wide as the widest segment needs (any language, any font).
     pub fn fit(mut self) -> Self {
         self.width = Width::Fit;
+        self
+    }
+    /// Segments of their own width: each as wide as its icon, label and trailing element need.
+    /// The control is as wide as its segments together.
+    /// The indicator does not slide between segments in this mode.
+    pub fn hug(mut self) -> Self {
+        self.width = Width::Hug;
         self
     }
     /// Force a segment's visual state (hover, focus, disabled).
@@ -288,9 +301,9 @@ impl SegmentedControl {
 
     /// Whether every label reads whole at this width, in equal or label-sized segments
     /// ([`Self::width`]); when not, the labels are cut short with an ellipsis, so a caller can
-    /// show icons instead ([`Self::icon`], [`Self::help`]). Always true for [`Self::fit`], for
-    /// a width that fills the parent, and when a segment has a trailing element (its width isn't
-    /// known before layout).
+    /// show icons instead ([`Self::icon`], [`Self::help`]). Always true for [`Self::fit`],
+    /// [`Self::hug`], a width that fills the parent, and when a segment has a trailing element
+    /// (its width isn't known before layout).
     pub fn labels_fit(&self, k: &Kit) -> bool {
         match self.width {
             Width::Points(w) => self.needs(k).is_none_or(|need| {
@@ -302,7 +315,7 @@ impl SegmentedControl {
                     need.iter().all(|&x| x <= share + 0.01)
                 }
             }),
-            Width::Fill | Width::Fit => true,
+            Width::Fill | Width::Fit | Width::Hug => true,
         }
     }
 
@@ -377,10 +390,14 @@ impl SegmentedControl {
         if let Some(l) = self.label {
             root = root.label(l);
         }
+        let hug = self.width == Width::Hug;
         root = match self.width {
             Width::Points(w) => root.w(w),
             Width::Fill => root.w_full(),
             Width::Fit => root.equal_columns(n),
+            // The single track measures the whole row at its natural width even when a
+            // caller-supplied trailing element can wrap in a narrow parent.
+            Width::Hug => root.equal_columns(1).w_fit(),
         };
         let indicator = || {
             el().key("indicator")
@@ -388,9 +405,9 @@ impl SegmentedControl {
                 .radius(inner_r)
                 .fill(c.bg_base)
                 .box_shadow(rune::Shadow { spread: 0.5, color: c.border_strong, ..Default::default() })
-                .token_motion(k.motion.control)
                 .a11y_hidden()
         };
+        let sliding_indicator = || indicator().token_motion(k.motion.control);
         match (self.selected, self.width) {
             (Some(sel), Width::Points(w)) => {
                 let (x, seg) = match &sized {
@@ -400,14 +417,15 @@ impl SegmentedControl {
                         (inset + (seg + gap) * sel as f32, seg)
                     }
                 };
-                root = root.child(indicator().w(seg).absolute(x, inset));
+                root = root.child(sliding_indicator().w(seg).absolute(x, inset));
             }
             // The indicator shares the selected segment's cell and slides between cells.
-            (Some(sel), Width::Fit) => root = root.child(indicator().grid_cell(sel)),
+            (Some(sel), Width::Fit) => root = root.child(sliding_indicator().grid_cell(sel)),
             _ => {}
         }
         let seg_role = if self.as_tabs { "tab" } else { "radio" };
         let mut extras = self.segments.into_iter();
+        let mut hug_row = row().center_y().gap(gap);
         for (i, l) in self.labels.into_iter().enumerate() {
             let extra = extras.next().unwrap_or_default();
             let st = self.states.get(i).copied().unwrap_or_default();
@@ -430,16 +448,18 @@ impl SegmentedControl {
                 .focus_selected(on)
                 .disabled(st == State::Disabled)
                 .position_in_set(i + 1, n)
-                .shrink()
                 .h(inner_h)
                 .px(padding_x)
                 .gap(6.0)
                 .center()
                 .radius(inner_r);
-            seg = match &sized {
-                Some(ws) => seg.w(ws[i]),
-                None => seg.grow(1.0),
-            };
+            if !hug {
+                seg = seg.shrink();
+                seg = match &sized {
+                    Some(ws) => seg.w(ws[i]),
+                    None => seg.grow(1.0),
+                };
+            }
             if let Some(name) = a11y_name {
                 seg = seg.label(name);
             }
@@ -474,7 +494,8 @@ impl SegmentedControl {
                 seg = seg.child(glyph);
             }
             if !l.is_empty() {
-                let mut label = text(l).key("label").font(font).color(ink).truncate().a11y_hidden();
+                let label = text(l).key("label").font(font).color(ink).a11y_hidden();
+                let mut label = if hug { label.nowrap() } else { label.truncate() };
                 if hovers {
                     label = label.group_color(c.text_base);
                 }
@@ -506,7 +527,20 @@ impl SegmentedControl {
             {
                 seg = p(i)(seg);
             }
-            root = root.child(seg);
+            if hug {
+                // The segment sizes the slot; the out-of-flow pill paints beneath its content
+                // and focus ring, outside the segment's disabled opacity layer.
+                let mut slot = el();
+                if on {
+                    slot = slot.child(indicator().pin(Some(0.0), Some(0.0), Some(0.0), None).transition(Transition::none()));
+                }
+                hug_row = hug_row.child(slot.child(seg));
+            } else {
+                root = root.child(seg);
+            }
+        }
+        if hug {
+            root = root.child(hug_row);
         }
         root
     }
