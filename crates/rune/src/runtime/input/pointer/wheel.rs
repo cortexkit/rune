@@ -192,13 +192,8 @@ impl RuntimeCore {
         let Some(st) = self.scroll.scrolls.get_mut(&id) else { return };
         st.fold_slack();
         let before = st.offset;
-        st.offset = (st.offset - f64::from(dy)).clamp(0.0, st.max);
-        st.moved();
-        let moved = st.offset != before;
-        if moved {
-            st.note_source(if momentum { crate::ScrollSource::Momentum } else { crate::ScrollSource::Direct });
-        }
-        st.land(stick);
+        let source = if momentum { crate::ScrollSource::Momentum } else { crate::ScrollSource::Direct };
+        let moved = st.jump_y(before - f64::from(dy), stick, source);
         if moved && track_hand {
             self.note_hand_scroll_step(id, now);
         }

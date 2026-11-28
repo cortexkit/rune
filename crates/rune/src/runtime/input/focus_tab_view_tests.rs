@@ -322,6 +322,7 @@ enum RedirectMode {
     RedirectFocus,
     RedirectAndRestoreScroll,
     KeepScrollOnly,
+    ScrollBy,
     Blur,
     ScrollUnrelated,
     StateOnly,
@@ -364,6 +365,7 @@ fn on_focus_change_redirect_and_scroll_override_suppress_stale_reveal() {
                                                 tx.scroll_to_y("vp", ISSUE_Y);
                                             }
                                             RedirectMode::KeepScrollOnly => tx.scroll_to_y("vp", ISSUE_Y),
+                                            RedirectMode::ScrollBy => tx.scroll_by("vp", 0.0, 10.0),
                                             RedirectMode::Blur => tx.blur(),
                                             RedirectMode::ScrollUnrelated => tx.scroll_to_y("sidebar", 40.0),
                                             RedirectMode::StateOnly => {}
@@ -415,6 +417,10 @@ fn on_focus_change_redirect_and_scroll_override_suppress_stale_reveal() {
     let (focus, vp_y, _, _) = run(RedirectMode::KeepScrollOnly, 0, false);
     assert_eq!(focus.as_deref(), Some("b10-l0"));
     assert!((vp_y - f64::from(ISSUE_Y)).abs() < 0.5);
+
+    let (focus, vp_y, _, _) = run(RedirectMode::ScrollBy, 0, false);
+    assert_eq!(focus.as_deref(), Some("b10-l0"));
+    assert!((vp_y - f64::from(ISSUE_Y + 10.0)).abs() < 0.5);
 
     // Calling tx.blur drops focus without scrolling to the blurred target.
     let (focus, vp_y, _, _) = run(RedirectMode::Blur, 0, false);

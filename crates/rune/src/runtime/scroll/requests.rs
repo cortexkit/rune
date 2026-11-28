@@ -594,7 +594,8 @@ impl RuntimeCore {
             }
             return;
         };
-        let destination = !cold.scroll_bottom.is_empty() || !cold.scroll_pages.is_empty() || !cold.scroll_offsets.is_empty();
+        let destination = !cold.scroll_bottom.is_empty() || !cold.scroll_pages.is_empty()
+            || !cold.scroll_offsets.is_empty() || !cold.scroll_deltas.is_empty();
         if !cold.scroll_stops.is_empty() { self.stop_scrolls(std::mem::take(&mut cold.scroll_stops)); }
         let released = if cold.scroll_releases.is_empty() {
             Vec::new()
@@ -620,6 +621,10 @@ impl RuntimeCore {
         if !cold.scroll_pages.is_empty() { self.scroll_pages(app, std::mem::take(&mut cold.scroll_pages)); }
         if !cold.scroll_offsets.is_empty() { self.scroll_to_offsets(app, std::mem::take(&mut cold.scroll_offsets)); }
         if destination { self.scroll.requests.step(Event::Destination); }
+        // A reveal must not own the viewport while a relative move measures its new window.
+        if !cold.scroll_deltas.is_empty() {
+            self.scroll_by_deltas(app, std::mem::take(&mut cold.scroll_deltas));
+        }
     }
 
     /// Resolves stale offscreen extents on any pending `VirtualList` matching `scope` / `key`

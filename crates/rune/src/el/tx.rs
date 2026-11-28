@@ -262,7 +262,7 @@ impl Tx {
     }
 
     /// Whether a scroll this change asked for moves a viewport: a reveal, an end, a page or
-    /// an offset (a stop or a hold doesn't).
+    /// an absolute or relative offset (a stop or a hold doesn't).
     pub(crate) fn scroll_asked(&self) -> bool {
         self.cold().is_some_and(TxCold::scroll_requested)
     }
