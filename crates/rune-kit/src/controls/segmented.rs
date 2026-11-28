@@ -1,7 +1,7 @@
 //! SegmentedControl (`@opencode/ui` navigation/segmented-control): equal segments over a layer
 //! with a sliding raised indicator.
 
-use rune::{El, Icon, TextStyle, Tx, el, icon, row, text};
+use rune::{El, Icon, TextStyle, Transition, Tx, el, icon, row, text};
 
 use super::actions::{compose_help, format_shortcut};
 use crate::{Acts, Kit, ScrollOverflow, State, headless};
@@ -20,6 +20,8 @@ enum Width {
     Fill,
     /// Equal segments, each as wide as the widest segment needs.
     Fit,
+    /// Each segment takes its own content width.
+    Hug,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,6 +30,7 @@ enum ResolvedWidth {
     Segment(f32),
     Fill,
     Fit,
+    Hug,
 }
 
 struct Resolved {
@@ -241,6 +244,14 @@ impl SegmentedControl {
     /// Equal segments, each as wide as the widest segment needs (any language, any font).
     pub fn fit(mut self) -> Self {
         self.width = Width::Fit;
+        self
+    }
+
+    /// Segments of their own width: each as wide as its icon, label and trailing element need.
+    /// The control is as wide as its segments together.
+    /// The indicator does not slide between segments in this mode.
+    pub fn hug(mut self) -> Self {
+        self.width = Width::Hug;
         self
     }
     /// Force a segment's visual state (hover, focus, disabled).
@@ -469,13 +480,14 @@ impl SegmentedControl {
             Width::Segment(w) => ResolvedWidth::Segment(w),
             Width::Fill => ResolvedWidth::Fill,
             Width::Fit => ResolvedWidth::Fit,
+            Width::Hug => ResolvedWidth::Hug,
         }
     }
 
     /// Whether every label reads whole at this width, in equal or label-sized segments
     /// ([`Self::width`]); when not, the labels are cut short with an ellipsis, so a caller can
     /// show icons instead ([`Self::icon`], [`Self::icon_only`], [`Self::help`]). Always true when
-    /// every label is hidden in [`Self::icon_only`] mode, for [`Self::fit`], for a width that
+    /// every label is hidden in [`Self::icon_only`] mode, for [`Self::fit`] or [`Self::hug`], for a width that
     /// fills the parent, and when a segment has a trailing element (its width isn't known before
     /// layout).
     pub fn labels_fit(&self, k: &Kit) -> bool {
@@ -496,7 +508,7 @@ impl SegmentedControl {
             ResolvedWidth::Segment(seg_w) => {
                 self.needs(&r).is_none_or(|need| need.iter().all(|&x| x <= seg_w + 0.01))
             }
-            ResolvedWidth::Fill | ResolvedWidth::Fit => true,
+            ResolvedWidth::Fill | ResolvedWidth::Fit | ResolvedWidth::Hug => true,
         }
     }
 
@@ -552,6 +564,7 @@ impl SegmentedControl {
     fn control(self, k: &Kit) -> El {
         let r = self.resolve(k);
         let rw = self.resolve_width(k, &r);
+        let hug = rw == ResolvedWidth::Hug;
         let sized = match rw {
             ResolvedWidth::Points(w) => self.sized(k, &r, w),
             _ => None,
@@ -583,6 +596,8 @@ impl SegmentedControl {
             }
             ResolvedWidth::Fill => root.w_full(),
             ResolvedWidth::Fit => root.equal_columns(n),
+            // Measure the row in one track at its natural width even in a narrow parent.
+            ResolvedWidth::Hug => root.equal_columns(1).w_fit(),
         };
         let indicator = || {
             el().key("indicator")
@@ -590,9 +605,9 @@ impl SegmentedControl {
                 .radius(inner_r)
                 .fill(c.bg_base)
                 .box_shadow(rune::Shadow { spread: 0.5, color: c.border_strong, ..Default::default() })
-                .token_motion(k.motion.control)
                 .a11y_hidden()
         };
+        let sliding_indicator = || indicator().token_motion(k.motion.control);
         match (self.selected, rw) {
             (Some(sel), ResolvedWidth::Points(w)) if !uses_grid => {
                 let (x, seg) = match &sized {
@@ -602,11 +617,11 @@ impl SegmentedControl {
                         (inset + (seg + gap) * sel as f32, seg)
                     }
                 };
-                root = root.child(indicator().w(seg).absolute(x, inset));
+                root = root.child(sliding_indicator().w(seg).absolute(x, inset));
             }
             // The indicator shares the selected segment's cell and slides between cells.
             (Some(sel), _) if uses_grid && sel < count => {
-                root = root.child(indicator().grid_cell(sel));
+                root = root.child(sliding_indicator().grid_cell(sel));
             }
             _ => {}
         }
@@ -667,21 +682,19 @@ impl SegmentedControl {
 
             let seg_key = format!("segment{i}");
             let mut seg = row()
-                .key(seg_key.clone())
-                .shrink()
                 .h(inner_h)
                 .px(seg_pad_x)
                 .gap(6.0)
                 .center()
                 .radius(inner_r);
-            seg = match (&sized, rw) {
-                (Some(ws), _) => seg.w(ws[i]),
-                (None, ResolvedWidth::Segment(seg_w)) => seg.w(seg_w),
-                (None, ResolvedWidth::Fit) if hide_label => seg.min_w(inner_h).grow(1.0),
-                _ => seg.grow(1.0),
-            };
-            if let Some(t) = tip {
-                seg = seg.help(t);
+            if !hug {
+                seg = seg.shrink();
+                seg = match (&sized, rw) {
+                    (Some(ws), _) => seg.w(ws[i]),
+                    (None, ResolvedWidth::Segment(seg_w)) => seg.w(seg_w),
+                    (None, ResolvedWidth::Fit) if hide_label => seg.min_w(inner_h).grow(1.0),
+                    _ => seg.grow(1.0),
+                };
             }
             if let Some(ic) = extra.icon {
                 let mut glyph = icon(ic, r.icon_size).key("icon").color(ink).a11y_hidden();
@@ -691,7 +704,8 @@ impl SegmentedControl {
                 seg = seg.child(glyph);
             }
             if !hide_label && !l.is_empty() {
-                let mut label = text(l).key("label").font(font).color(ink).truncate().a11y_hidden();
+                let label = text(l).key("label").font(font).color(ink).a11y_hidden();
+                let mut label = if hug { label.nowrap() } else { label.truncate() };
                 if hovers {
                     label = label.group_color(c.text_base);
                 }
@@ -699,6 +713,19 @@ impl SegmentedControl {
             }
             if let Some(trailing) = extra.trailing {
                 seg = seg.child(trailing);
+            }
+            if hug {
+                // The content sizes the focusable slot. The pill sits underneath the content
+                // and is not dimmed with a disabled segment.
+                let mut slot = el().h(inner_h).radius(inner_r);
+                if on {
+                    slot = slot.child(indicator().pin(Some(0.0), Some(0.0), Some(0.0), None).transition(Transition::none()));
+                }
+                seg = slot.child(k.disabled_dim_alpha(seg, disabled, 0.45));
+            }
+            seg = seg.key(seg_key.clone());
+            if let Some(t) = tip {
+                seg = seg.help(t);
             }
             let mut seg = k.focus_ring_state(seg, 2.0, -2.0, st == State::Focus);
             if uses_grid {
@@ -711,7 +738,9 @@ impl SegmentedControl {
                     ..Default::default()
                 });
             }
-            seg = k.disabled_dim_alpha(seg, disabled, 0.45);
+            if !hug {
+                seg = k.disabled_dim_alpha(seg, disabled, 0.45);
+            }
             if st == State::Hover && !on {
                 seg = seg.fill(c.hover);
             }
@@ -743,6 +772,9 @@ impl SegmentedControl {
             .selected_opt(self.selected)
             .container(root)
             .items(seg_items);
+        if hug {
+            segmented = segmented.internal_items_container(row().center_y().gap(gap));
+        }
         if self.as_tabs {
             segmented = segmented.as_tabs();
         }
@@ -759,6 +791,9 @@ fn groove(e: El, k: &Kit) -> El {
         .box_shadow(rune::Shadow { spread: 0.5, color: k.c.border_base, ..Default::default() })
 }
 
+#[cfg(test)]
+#[path = "segmented_hug_tests.rs"]
+mod hug_tests;
 #[cfg(test)]
 #[path = "segmented_tests.rs"]
 mod tests;

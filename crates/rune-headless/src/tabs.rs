@@ -232,16 +232,20 @@ impl Tabs {
     ///
     /// Attach explicit external panel targets per tab with [`TabItem::controls`].
     pub fn build_tablist(self) -> El {
-        self.build_inner(false).0
+        self.build_tablist_with_items_container(None)
+    }
+
+    pub(crate) fn build_tablist_with_items_container(self, items: Option<El>) -> El {
+        self.build_inner(false, items).0
     }
 
     /// Builds the `tablist` and active `tabpanel` separately so callers can arrange them in any
     /// layout.
     pub fn build_parts(self) -> (El, Option<El>) {
-        self.build_inner(true)
+        self.build_inner(true, None)
     }
 
-    fn build_inner(self, emit_panels: bool) -> (El, Option<El>) {
+    fn build_inner(self, emit_panels: bool, mut items: Option<El>) -> (El, Option<El>) {
         let count = self.tabs.len();
         let selected = match self.selected {
             TabSelection::Index(idx) => (idx < count && !self.tabs[idx].disabled)
@@ -387,7 +391,11 @@ impl Tabs {
                     }));
                 }
             }
-            list = list.child(trigger);
+            if let Some(items) = &mut items {
+                items.push_child(trigger);
+            } else {
+                list = list.child(trigger);
+            }
 
             if is_selected && let Some(panel_key) = panel_key {
                 let mut panel = tab
@@ -403,6 +411,9 @@ impl Tabs {
             }
         }
 
+        if let Some(items) = items {
+            list = list.child(items);
+        }
         (list, active_panel)
     }
 

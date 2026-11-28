@@ -224,6 +224,7 @@ pub struct Segmented {
     return_activates: bool,
     items: Vec<SegmentedItem>,
     container: Option<El>,
+    items_container: Option<El>,
     render_item: Option<RenderSegment>,
     on_select: Option<ItemHandler>,
 }
@@ -245,6 +246,7 @@ impl Segmented {
             return_activates: true,
             items: Vec::new(),
             container: None,
+            items_container: None,
             render_item: None,
             on_select: None,
         }
@@ -370,6 +372,13 @@ impl Segmented {
         self
     }
 
+    /// Lets the styled builder size all segments in one track without moving the group role.
+    #[doc(hidden)]
+    pub fn internal_items_container(mut self, container: El) -> Self {
+        self.items_container = Some(container);
+        self
+    }
+
     /// Render-prop slot invoked for every segment with its [`SegmentedItemState`].
     pub fn render_item(mut self, render: impl Fn(SegmentedItemState<'_>) -> El + 'static) -> Self {
         self.render_item = Some(Box::new(render));
@@ -436,6 +445,9 @@ impl Segmented {
             .items(self.items.into_iter().map(SegmentedItem::into_radio_item));
         if let Some(orientation) = self.orientation {
             rg = rg.orientation(orientation);
+        }
+        if let Some(container) = self.items_container {
+            rg = rg.items_container(container);
         }
         if let Some(label) = self.label {
             rg = rg.label(label);
@@ -528,7 +540,7 @@ impl Segmented {
         {
             tabs = tabs.on_select_handler(on_select);
         }
-        let mut built = tabs.build_tablist();
+        let mut built = tabs.build_tablist_with_items_container(self.items_container);
         if self.disabled {
             built = built.disabled(true);
         }
@@ -652,7 +664,10 @@ impl Segmented {
             built_items.push(node);
         }
 
-        root.children(built_items)
+        match self.items_container {
+            Some(container) => root.child(container.children(built_items)),
+            None => root.children(built_items),
+        }
     }
 }
 
