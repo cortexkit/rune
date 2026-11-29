@@ -1,0 +1,1 @@
+- Stick-to-bottom viewports under `El::instant_changes` land their scroll slack in the same frame, so the last row stays on the viewport's bottom as it resizes. `El::animated_changes` restores the usual glide.

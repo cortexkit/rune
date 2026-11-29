@@ -331,7 +331,8 @@ impl RuntimeCore {
         let Some(c) = self.scroll_content(i) else { return false };
         let stack = self.tree.nodes[c].growth.as_deref().copied().and_then(|spec| Some((spec, self.motion.stacks.get_mut(&self.tree.nodes[c].id)?)));
         let view = self.scene.presented(id).map(|p| p.rect.edges());
-        let (Some((spec, stack)), Some(view), false) = (stack, view, self.reduced_motion) else {
+        let instant = self.reduced_motion || self.tree.nodes[i].instant_changes;
+        let (Some((spec, stack)), Some(view), false) = (stack, view, instant) else {
             if let Some(st) = self.scroll.scrolls.get_mut(&id) { st.slack = Slack::landed(st.slack.window); }
             return false;
         };
@@ -449,3 +450,7 @@ impl RuntimeCore {
 #[cfg(test)]
 #[path = "bottom_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "instant_slack_tests.rs"]
+mod instant_slack_tests;

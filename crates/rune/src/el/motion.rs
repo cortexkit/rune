@@ -195,9 +195,10 @@ impl El {
     }
     /// Land every change inside this element at once, as a [`Tx::instant`] commit would, even
     /// in a commit that animates the rest of the window: its own and its subtree's layout,
-    /// opacity and transforms, the elements it gains or loses, and growth rows. Its own entrance
-    /// and exit keep their transition, and colours (a hover highlight) keep their springs. A
-    /// popup of search results under a field whose edits animate the layout around it.
+    /// opacity and transforms, the elements it gains or loses, growth rows, and slack in a
+    /// stick-to-bottom viewport. Its own entrance and exit keep their transition, and colours
+    /// (a hover highlight) keep their springs. A popup of search results under a field whose
+    /// edits animate the layout around it.
     pub fn instant_changes(mut self) -> Self {
         self.flags.set(ElFlags::INSTANT_CHANGES, true);
         self
