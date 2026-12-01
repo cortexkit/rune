@@ -1,0 +1,1 @@
+- **Kit: `Menu::anchor(key)` opens a menu next to an element already in the view.** It uses the normal menu placement, gutter and window-edge flipping without wrapping the element. On close, focus returns to the anchor unless `Menu::focus_return(key)` names a different element.

@@ -71,6 +71,7 @@ pub struct Menu {
     pub(super) key: String,
     pub(super) label: Option<String>,
     pub(super) trigger: Option<El>,
+    anchor_key: Option<String>,
     pub(super) entries: Vec<MenuEntry>,
     pub(super) open: bool,
     pub(super) state_lens: Option<crate::headless::Lens<MenuState>>,
@@ -84,7 +85,7 @@ pub struct Menu {
     at: Option<(f32, f32)>,
     /// Explicit anchor rectangle `[x, y, w, h]` in view points (e.g. from `PopupMenuRequest`).
     anchor_rect: Option<[f32; 4]>,
-    /// Explicit focus-return target key when closing (defaults to `{key}-trigger`).
+    /// Explicit focus-return target key when closing.
     pub(super) focus_return: Option<String>,
     /// A context menu: its trigger is the area it opens over, not a button that opens it.
     context: bool,
@@ -114,6 +115,7 @@ impl Menu {
             key,
             label: None,
             trigger: None,
+            anchor_key: None,
             entries: Vec::new(),
             open: false,
             state_lens: None,
@@ -153,6 +155,18 @@ impl Menu {
     }
     pub fn trigger(mut self, t: El) -> Self {
         self.trigger = Some(t);
+        self
+    }
+    /// Anchors the open menu to an element already in the view, using [`Self::placement`]
+    /// and [`Self::gutter`] with the same window-edge flipping as [`Self::trigger`].
+    ///
+    /// A keyed anchor takes precedence over a trigger or point. [`Self::build`] adds the open
+    /// menu to the layer and returns an empty element that need not be mounted. Set the anchor
+    /// element's [`El::expanded`], [`El::has_popup`] and [`El::controls`] yourself (`controls`
+    /// names `{menu_key}-menu`). Focus returns to the anchor on close unless overridden by
+    /// [`Self::focus_return`].
+    pub fn anchor(mut self, key: impl Into<String>) -> Self {
+        self.anchor_key = Some(key.into());
         self
     }
     pub fn item(mut self, i: MenuItem) -> Self {
@@ -464,7 +478,8 @@ impl Menu {
     }
     /// Element key to receive focus when the open menu closes ([`El::focus_return`](rune::El::focus_return)).
     ///
-    /// Defaults to `{key}-trigger` when unset or blank.
+    /// Defaults to [`Self::anchor`] when set or `{key}-trigger` otherwise. A blank key
+    /// leaves the default in place.
     ///
     /// ```
     /// # extern crate rune_kit_core as rune_kit;
@@ -664,6 +679,9 @@ impl Menu {
     }
 
     fn trigger_el(&mut self) -> El {
+        if self.anchor_key.is_some() {
+            return el();
+        }
         let anchor_key = trigger_key(&self.key);
         // A dropdown's trigger reads as open or closed; a context menu's is just where it opened.
         let open = self.open;
@@ -691,7 +709,8 @@ impl Menu {
     /// Builds only the keyed trigger anchor (`{key}-trigger`) without mounting the menu surface or
     /// any open submenus, for pairing with [`Self::build_overlay`] using the same `key` when the
     /// trigger sits inside a clipped or `rune::memo` subtree and overlays mount at the window root
-    /// (matching [`crate::Combobox::build_trigger`]).
+    /// (matching [`crate::Combobox::build_trigger`]). If [`Self::anchor`] names an existing
+    /// element, no trigger is needed and the returned element is empty.
     pub fn build_trigger(mut self, _k: &Kit) -> El {
         if self.trigger.is_some() || self.context {
             note_trigger_built(&self.key);
@@ -700,7 +719,7 @@ impl Menu {
     }
 
     /// Pushes only the open menu's dismiss scrim, anchored surface (`{key}-menu`, anchored to
-    /// `{key}-trigger` unless positioned via [`Self::at`], with focus return), and any open
+    /// `{key}-trigger` unless positioned via [`Self::anchor`] or [`Self::at`], with focus return), and any open
     /// submenus into `layer`. Does nothing while closed. Pair with [`Self::build_trigger`] using
     /// the same `key` (matching [`crate::Combobox::build_overlay`]).
     pub fn build_overlay(self, k: &Kit, layer: &mut Vec<El>) {
@@ -714,26 +733,23 @@ impl Menu {
         if let Some(lens) = &self.state_lens {
             state::hydrate_auto_submenus(&self.key, &mut self.entries, &self.open_submenu, lens);
         }
-        let anchor_key = trigger_key(&self.key);
+        let keyed_anchor = self.anchor_key.take();
+        let anchor_key = keyed_anchor.clone().unwrap_or_else(|| trigger_key(&self.key));
         let is_modal = self.modal;
-        let scope_key = (!is_modal
-            && (self.anchor_rect.is_some() || self.at.is_some())
-            && (trigger_mounted
-                || self.trigger.is_some()
-                || self.context
-                || trigger_built_this_commit(&self.key)
-                || rune::memo::window_layout_with(&anchor_key, |_| true).is_some()))
-            .then_some(anchor_key.as_str());
-        let (placement, gutter, key) = resolve_anchor(
-            layer,
-            &self.key,
-            &anchor_key,
-            scope_key,
-            self.anchor_rect,
-            self.at,
-            self.placement,
-            self.gutter,
-        );
+        let (placement, gutter, key) = if let Some(key) = keyed_anchor {
+            (self.placement, self.gutter, key)
+        } else {
+            let scope_key = (!is_modal
+                && (self.anchor_rect.is_some() || self.at.is_some())
+                && (trigger_mounted
+                    || self.trigger.is_some()
+                    || self.context
+                    || trigger_built_this_commit(&self.key)
+                    || rune::memo::window_layout_with(&anchor_key, |_| true).is_some()))
+                .then_some(anchor_key.as_str());
+            resolve_anchor(layer, &self.key, &anchor_key, scope_key, self.anchor_rect,
+                self.at, self.placement, self.gutter)
+        };
         // Submenus anchor to items inside this surface, so they mount after it.
         let mut subs = Vec::new();
         let mut open_subs = Vec::new();
