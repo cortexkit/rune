@@ -31,14 +31,18 @@ pub struct MenuItem {
     description: Option<String>,
     help: Option<String>,
     danger: bool,
-    /// Checkbox and radio items: whether the indicator shows.
-    checked: Option<bool>,
+    selection: Option<Selection>,
     pub(super) sub: Option<(Vec<MenuEntry>, bool)>,
     sub_placement: Placement,
     sub_min_width: f32,
     pub(super) sub_toggle: Option<SubToggle>,
     state: State,
     selects: Vec<SelectEntry>,
+}
+
+enum Selection {
+    Checkbox(bool),
+    Radio(bool),
 }
 
 impl MenuItem {
@@ -60,7 +64,7 @@ impl MenuItem {
             description: None,
             help: None,
             danger: false,
-            checked: None,
+            selection: None,
             sub: None,
             sub_placement: Placement::RightStart,
             sub_min_width: 160.0,
@@ -142,9 +146,16 @@ impl MenuItem {
         self.danger = on;
         self
     }
-    /// A checkbox or radio item, showing the check when `on`.
+    /// A checkbox item, showing the check mark when `on`.
     pub fn checked(mut self, on: bool) -> Self {
-        self.checked = Some(on);
+        self.selection = Some(Selection::Checkbox(on));
+        self
+    }
+    /// A radio item for mutually exclusive choices. It shows the same check mark as
+    /// [`Self::checked`] when `on`, but is announced as a `menuitemradio`. The caller
+    /// determines which choice is checked.
+    pub fn radio(mut self, on: bool) -> Self {
+        self.selection = Some(Selection::Radio(on));
         self
     }
     /// A submenu trigger; `open` shows its entries at [`Self::submenu_placement`] (right-start
@@ -236,7 +247,7 @@ impl MenuItem {
         /// `Hover` paints the highlighted (keyboard-focused) row.
     );
     /// Runs `f` when the item is picked. Picking an item that isn't a checkbox or radio
-    /// ([`Self::checked`]) also closes the menu's open [`Self::on_submenu`] submenus first.
+    /// ([`Self::checked`] or [`Self::radio`]) also closes the menu's open [`Self::on_submenu`] submenus first.
     pub fn on_select<S: 'static>(self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_select_tx(move |s: &mut S, _: &mut Tx| f(s))
     }
@@ -283,7 +294,7 @@ impl MenuItem {
         }
         if !self.selects.is_empty() {
             let calls: Rc<[SelectFn]> = self.selects.iter().map(|s| s.call.clone()).collect();
-            let keep_cues = self.checked.is_some();
+            let keep_cues = self.selection.is_some();
             let closers: Closers = if keep_cues { Rc::new([]) } else { tree.clone() };
             let bind = self.selects.first().map(|s| s.key.clone());
             return Some((
@@ -309,7 +320,7 @@ impl MenuItem {
     /// Number of 16 pt trailing accessory columns this item occupies (check indicator and/or
     /// submenu chevron).
     pub(super) fn trailing_slots(&self) -> u8 {
-        u8::from(self.checked.is_some()) + u8::from(self.sub.is_some())
+        u8::from(self.selection.is_some()) + u8::from(self.sub.is_some())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -350,9 +361,17 @@ impl MenuItem {
             .gap(8.0)
             .center_y();
         let mut h_item = headless::MenuItem::new(&key, a11y_name.as_str()).disabled(disabled).visual(base);
-        if let Some(on) = self.checked {
-            h_item = h_item.checked(on);
-        }
+        let checked = match self.selection {
+            Some(Selection::Checkbox(on)) => {
+                h_item = h_item.checked(on);
+                Some(on)
+            }
+            Some(Selection::Radio(on)) => {
+                h_item = h_item.radio(on);
+                Some(on)
+            }
+            None => None,
+        };
         if let Some(s) = self.shortcut.as_deref() {
             h_item = h_item.shortcut(s);
         }
@@ -381,7 +400,7 @@ impl MenuItem {
             None => content.child(label),
         };
         // A popup opens on its checked item (NSPopUpButton).
-        let mut e = h_item.build_menu_item(key.clone(), self.checked == Some(true));
+        let mut e = h_item.build_menu_item(key.clone(), checked == Some(true));
         e = match (standard, has_description) {
             (true, _) => e.px(8.0).py(4.0),
             (false, false) => e.h(row_m.height).pl(12.0).pr(6.0),
@@ -393,7 +412,7 @@ impl MenuItem {
             // One highlight for pointer and keys, landing at once like NSMenu's.
             e = e.focus_highlight(hover);
         }
-        let has_checked = self.checked.is_some();
+        let has_checked = checked.is_some();
         let has_sub = self.sub.is_some();
         e = e.child(content);
         if self.shortcut.is_some() || self.badge.is_some() || has_checked || has_sub || trailing_slots > 0 {
@@ -417,7 +436,7 @@ impl MenuItem {
                     .child(text(b).font(TextStyle { line_height: k.text_size(11.0), ..k.ty.small_medium }).color(c.text_muted)),
             );
         }
-        if let Some(on) = self.checked {
+        if let Some(on) = checked {
             let mark = icon(k.glyph.check_small, k.text_size(14.0))
                 .color(if standard { c.std_icon } else { c.icon_base })
                 .opacity(if on { 1.0 } else { 0.0 });
@@ -529,7 +548,7 @@ impl MenuItem {
         let mut e = k.disabled_dim(e, disabled && !standard);
         if !disabled && let Some(first) = self.selects.first() {
             // A checkbox or radio pick may keep the menu open, so it leaves submenus and cues alone.
-            let keep_cues = self.checked.is_some();
+            let keep_cues = checked.is_some();
             let closers: Closers = if keep_cues { Rc::new([]) } else { tree.clone() };
             let press = first.press.clone();
             let calls: Rc<[SelectFn]> = self.selects.into_iter().map(|s| s.call).collect();
