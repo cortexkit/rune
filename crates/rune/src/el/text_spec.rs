@@ -84,6 +84,10 @@ impl TextFlags {
     pub(crate) const NO_CARET_BLINK: u8 = 1 << 3;
     /// See [`El::justify_total_fit`](crate::El::justify_total_fit).
     pub(crate) const TOTAL_FIT: u8 = 1 << 4;
+    /// [`El::selection_color`](crate::El::selection_color) or [`El::caret`](crate::El::caret) set
+    /// the highlight, so an ancestor's
+    /// [`El::selection_color_within`](crate::El::selection_color_within) leaves it alone.
+    pub(crate) const SELECTION_INKED: u8 = 1 << 5;
 
     #[inline(always)]
     pub(crate) const fn has(self, bit: u8) -> bool { self.0 & bit != 0 }

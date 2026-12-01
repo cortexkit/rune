@@ -540,7 +540,7 @@ fn same_node(
         id, path: _, key, role, parent: _, taffy: _, text: new_text, text_layout, elided, input,
         focus, handlers, cold, vis, vis_flags, hover_within, target: _, local, inset, motion,
         static_scale, time_scale, in_row, width_leads, instant_changes, animated_changes,
-        instant_entrances, streaming, whole, inert, selection_off, flow, directed, pin, scale_track,
+        instant_entrances, streaming, whole, inert, selection_off, selection_within, flow, directed, pin, scale_track,
         group_fade, virtual_mount, virtual_list, virtual_items, selection_group, window_drag,
         ime_cursor, ime_option_as_alt, ime_purpose, in_flow, collapsing, moved_stub, text_epoch,
         epoch: _,
@@ -571,6 +571,7 @@ fn same_node(
         || old.whole != *whole
         || old.inert != *inert
         || old.selection_off != *selection_off
+        || old.selection_within != *selection_within
         || old.flow != *flow
         || old.directed != *directed
         || old.pin != *pin

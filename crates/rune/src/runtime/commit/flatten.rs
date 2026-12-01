@@ -472,6 +472,7 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
     let directed = flags.dir().is_some() || parent.is_some_and(|p| t.nodes[p].directed);
     let inert = flags.has(ElFlags::INERT) || parent.is_some_and(|p| t.nodes[p].inert);
     let selection_off = crate::el::selection_off(el_ref.cold.selection_enabled, parent.is_some_and(|p| t.nodes[p].selection_off));
+    let selection_within = el_ref.cold.selection_within.or_else(|| parent.and_then(|p| t.nodes[p].selection_within));
     let mirror = dir_effect == crate::el::DirEffect::Mirror;
     let (mut s, mut input) = el.new_scratch();
     if let Some(sx) = parent_sx { apply_scroll_x_child(el.style_mut(&mut s), sx); }
@@ -483,6 +484,7 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
         let (text_m, vis_m) = el.text_and_vis_mut(&mut s);
         take_foreground(text_m, input.as_deref_mut(), vis_m, t.memo_ctx.foreground);
     }
+    if let Some(c) = selection_within { crate::el::apply_selection_within(el.text_mut(&mut s), input.as_deref_mut(), c); }
     if el.vis(&s).border_layout {
         let (style, vis) = el.style_mut_and_vis(&mut s);
         device::border(style, vis, scale);
@@ -627,7 +629,7 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
         instant_entrances,
         streaming: flags.has(ElFlags::STREAMING),
         whole: flags.has(ElFlags::WHOLE),
-        inert, selection_off, flow, directed, pin, scale_track: false, group_fade: false,
+        inert, selection_off, selection_within, flow, directed, pin, scale_track: false, group_fade: false,
         virtual_mount: flags.has(ElFlags::VIRTUAL_MOUNT),
         virtual_list,
         virtual_items,
