@@ -1,0 +1,1 @@
+- **Kit: long menu group labels wrap and grow to fit the available width.** Short labels keep their usual height and styling in both compact and standard menus.
