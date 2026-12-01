@@ -2550,6 +2550,8 @@ keep the caret visible, keeps `Cmd/Ctrl+C` and
 The selection lives in the runtime, so selecting never re-runs the view or re-lays out the text.
 `El::selection_color` sets the highlight for selectable text and text fields alike, and both draw
 it the same way; kit's `k.selection()` is the colour its `TextInput` uses, so pass it to match.
+`El::selection_color_within` sets it for every text and field in a subtree that doesn't set its
+own, so one call on the view's root colours a window's selections.
 `Runtime::text_selection()` and `selected_text()` read the selection; `--tree` marks the text's
 node `selected` with the selected string, and scripts gain a `triple-click` event.
 

@@ -13,6 +13,8 @@ pub(crate) struct InheritedFlatten {
     pub(in crate::runtime) inert: bool,
     /// The parent's `El::selection_enabled(false)` subtree.
     pub(in crate::runtime) selection_off: bool,
+    /// The nearest `El::selection_color_within` at or above the parent.
+    pub(in crate::runtime) selection_within: Option<Color>,
     /// The parent's flow (`El::dir`).
     pub(in crate::runtime) flow: crate::el::Flow,
     pub(in crate::runtime) directed: bool,
@@ -240,7 +242,7 @@ fn same_el_cold(a: &crate::el::ElCold, b: &crate::el::ElCold, expanded_virtual_r
     let crate::el::ElCold {
         focus, looping, loop_times, trace_name, trace_namespace, ride_bottom, role, label, live, above, above_boundary, motion, frame_motion, opacity_motion, lead,
         animated_changes, instant_entrances, option_as_alt, ime_purpose, window_resize, transition, transition_motion, enter_in_instant, matched, matched_motion, scroll, scroll_axes, sticky, scroll_edges, growth, virtual_estimate, virtual_rows,
-        virtual_rows_version, virtual_rows_append_only, virtual_overscan, virtual_items, glide, input, time_scale, help, help_icons, help_cut, help_side, help_delay, help_anchor, help_open, material, aspect_fit, list_disc, a11y, selection_enabled, wheel_scrolls, on_path, data,
+        virtual_rows_version, virtual_rows_append_only, virtual_overscan, virtual_items, glide, input, time_scale, help, help_icons, help_cut, help_side, help_delay, help_anchor, help_open, material, aspect_fit, list_disc, a11y, selection_enabled, selection_within, wheel_scrolls, on_path, data,
         expanded_memo: _,
         virtual_flat: _,
         #[cfg(debug_assertions)]
@@ -305,6 +307,7 @@ fn same_el_cold(a: &crate::el::ElCold, b: &crate::el::ElCold, expanded_virtual_r
         && a.aspect_fit == *aspect_fit
         && a.a11y == *a11y
         && a.selection_enabled == *selection_enabled
+        && a.selection_within == *selection_within
         && a.wheel_scrolls == *wheel_scrolls
         && opt_rc_eq(&a.on_path, on_path)
         && a.data.len() == data.len()
@@ -572,6 +575,7 @@ pub(in crate::runtime) fn inherited_for(
             instant_entrances,
             inert,
             selection_off: parent.is_some_and(|p| nodes[p].selection_off),
+            selection_within: parent.and_then(|p| nodes[p].selection_within),
             flow: parent.map_or(crate::el::Flow::Ltr, |p| nodes[p].flow),
             directed: parent.is_some_and(|p| nodes[p].directed),
             trace_namespace,
