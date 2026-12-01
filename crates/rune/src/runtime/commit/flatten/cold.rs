@@ -17,6 +17,7 @@ fn needs_node_rare_meta(meta: &ColdMeta) -> bool {
         || meta.aspect_fit.is_some()
         || meta.input.is_some()
         || meta.scroll_chrome.is_some()
+        || meta.selection_within.is_some()
 }
 
 #[inline]
@@ -88,6 +89,7 @@ fn needs_node_rare(c: &crate::el::ElCold, meta: &ColdMeta) -> bool {
 fn node_cold_meta_only(meta: ColdMeta) -> NodeCold {
     let rare = if needs_node_rare_meta(&meta) {
         crate::cold::Cold::from_owned(NodeRare {
+            selection_within: meta.selection_within,
             custom_role: meta.custom_role,
             input: meta.input,
             trace_name: None,
@@ -197,6 +199,7 @@ macro_rules! node_cold_from {
             }
             let matched = take_field!($mode, r.matched).map(|id| (id, $c.motion));
             crate::cold::Cold::from_owned(NodeRare {
+                selection_within: $m.selection_within,
                 custom_role: $m.custom_role,
                 input: $m.input,
                 trace_name: r.trace_name,

@@ -65,6 +65,8 @@ impl NodeCold {
 /// views, materials, and debug metadata, allocated behind `NodeCold::rare` only when populated.
 #[derive(Clone)]
 pub(crate) struct NodeRare {
+    /// The nearest selection color scope at or above the node.
+    pub(crate) selection_within: Option<crate::Color>,
     /// Non-canonical role name read when `Node::role_tag == RoleTag::CUSTOM`.
     pub(in crate::runtime) custom_role: Option<&'static str>,
     pub(crate) input: Option<Box<InputSpec>>,
@@ -171,6 +173,7 @@ impl crate::cold::Empty for NodeCold {
 
 impl crate::cold::Empty for NodeRare {
     const EMPTY: &'static Self = &NodeRare {
+        selection_within: None,
         custom_role: None,
         input: None,
         trace_name: None,

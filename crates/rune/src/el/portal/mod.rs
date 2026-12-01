@@ -335,6 +335,8 @@ pub(crate) struct ElPortalCold {
     pub(crate) overlay_target: Option<OverlayTarget>,
     pub(crate) portals: Vec<PortalEntry>,
     pub(crate) meta: Option<PortalMeta>,
+    /// Selection colour inherited from the logical owner before the portal is flattened.
+    pub(crate) owner_selection_within: Option<crate::Color>,
     pub(crate) escape_band: Option<EscapeBand>,
     /// Marked `true` on the logical owner after commit extracts one or more portals from it so
     /// incremental accessibility caching refreshes its relations when portals open, close, or

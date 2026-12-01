@@ -100,6 +100,7 @@ impl El {
         if let Some(t) = &mut self.text {
             t.cold.caret = Some(caret);
             t.cold.selection = selection;
+            t.cold.selection_inked = true;
         }
         self
     }

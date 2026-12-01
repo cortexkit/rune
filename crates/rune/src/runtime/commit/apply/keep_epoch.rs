@@ -56,7 +56,7 @@ fn same_node_rare(
         return a.input.is_none() && a.live.is_empty() && a.retired_size_frac == 0 && a.live_placeholder.is_none();
     }
     let crate::runtime::types::NodeRare {
-        custom_role, input, trace_name, trace_namespace, ride_bottom, live, retired_size_frac, run_layout,
+        custom_role, input, selection_within, trace_name, trace_namespace, ride_bottom, live, retired_size_frac, run_layout,
         tabular_layout, live_text_seen, live_placeholder, looping, loop_times, frame_motion,
         opacity_motion, lead, transition_motion, transition_opacity_motion, enter_in_instant,
         matched, matched_motion, above, above_boundary, portal, span_y_of, resolved_anchor,
@@ -77,6 +77,7 @@ fn same_node_rare(
         && a.live_placeholder.is_none()
         && live_placeholder.is_none()
         && a.custom_role == *custom_role
+        && a.selection_within == *selection_within
         && a.trace_name == *trace_name
         && a.trace_namespace == *trace_namespace
         && opt_f32_bits(a.ride_bottom, *ride_bottom)

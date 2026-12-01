@@ -24,6 +24,8 @@ pub(crate) struct InheritedFlatten {
     pub(in crate::runtime) selection_off: bool,
     pub(in crate::runtime) freeze_while_selected: bool,
     pub(in crate::runtime) in_secure: bool,
+    /// The nearest `El::selection_color_within` at or above the parent.
+    pub(in crate::runtime) selection_within: Option<Color>,
     /// The parent's flow (`El::dir`).
     pub(in crate::runtime) flow: crate::el::Flow,
     pub(in crate::runtime) directed: bool,
@@ -404,6 +406,7 @@ pub(in crate::runtime) fn inherited_for(
                 && parent.is_some_and(|p| nodes[p].freeze_while_selected()),
             in_secure: parent.is_some_and(|p| nodes[p].in_secure()),
             flow: parent.map_or(crate::el::Flow::Ltr, |p| nodes[p].flow()),
+            selection_within: parent.and_then(|p| nodes[p].selection_within),
             directed: parent.is_some_and(|p| nodes[p].directed()),
             trace_namespace,
             scale_bits: scale.to_bits(),

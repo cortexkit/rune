@@ -124,7 +124,7 @@ pub(crate) use rare::{ElCold, ElColdSlot, ElColdSlotInner, ElFlags, ElKey, ElRar
 pub use rune_motion::Cycle;
 pub use scroll::{DragAutoScroll, ScrollFade, ScrollSnapAlign, ScrollSnapAxis, ScrollSnapStop, ScrollSnapType, ScrollSpec};
 pub(crate) use scroll::{AtBottomFn, FadeStyle, ScrollAxes, ScrollEdges, ScrollSnapFn, ScrollSnapSpec, VisibleRowsFn};
-pub(crate) use selection_scope::{apply_selection_off, freeze_selected, selection_off};
+pub(crate) use selection_scope::{apply_selection_off, apply_selection_within, freeze_selected, selection_off};
 pub use selection_style::{CaretStyle, SelectionStyle};
 pub use shader::{ElementShader, MAX_SHADER_TEXTURES, MAX_SHADER_UNIFORM_BYTES, MAX_SHADER_UNIFORM_FLOATS, ShaderPending, ShaderSpec, ShaderUniforms};
 pub(crate) use sticky::{Sticky, StickyEdge};

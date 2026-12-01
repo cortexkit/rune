@@ -148,6 +148,9 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
             el_ref.cold.freeze_while_selected,
             portal_meta.is_some_and(crate::el::PortalMeta::owner_freeze_while_selected) || parent.is_some_and(|p| t.nodes[p].freeze_while_selected()),
         );
+    let selection_within = el_ref.cold.selection_within
+        .or_else(|| el_ref.cold.portal.as_deref().and_then(|p| p.owner_selection_within))
+        .or_else(|| parent.and_then(|p| t.nodes[p].selection_within));
     let mirror = dir_effect == crate::el::DirEffect::Mirror;
     let pin = crate::el::Pin::of(el_ref);
     let mirror_shadows = mirror && pin == crate::el::Pin::Flowing;
@@ -186,6 +189,7 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
         let (text_m, vis_m) = el.text_and_vis_mut(&mut s);
         take_foreground(text_m, input.as_deref_mut(), vis_m, t.memo_ctx.foreground);
     }
+    if let Some(c) = selection_within { crate::el::apply_selection_within(el.text_mut(&mut s), input.as_deref_mut(), c); }
     if el.vis(&s).border_layout {
         let (style, vis) = el.style_mut_and_vis(&mut s);
         device::border(style, vis, scale);
@@ -341,12 +345,13 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
         && input.is_none()
         && scroll_chrome.is_none()
         && focus.is_empty()
+        && selection_within.is_none()
         && static_scale.to_bits() == 1.0f32.to_bits()
         && time_scale.to_bits() == 1.0f32.to_bits()
     {
         crate::cold::Cold::default()
     } else {
-        E::pack_cold(cold, ColdMeta { custom_role, trace_namespace, memo, window_drag, ime_purpose, motion_overflow, hover_within_overflow, mirror, mirror_shadows, pixel_aspect, aspect_fit, input, focus, static_scale, time_scale, scroll_chrome })
+        E::pack_cold(cold, ColdMeta { custom_role, trace_namespace, memo, window_drag, ime_purpose, motion_overflow, hover_within_overflow, mirror, mirror_shadows, pixel_aspect, aspect_fit, input, focus, static_scale, time_scale, selection_within, scroll_chrome })
     };
     let mut node_flags = types::NodeFlags::default();
     node_flags.set_in_row(in_row);

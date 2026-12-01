@@ -131,6 +131,8 @@ impl std::ops::DerefMut for ElCold {
 /// `ElCold::rare` only when populated.
 #[derive(Clone)]
 pub(crate) struct ElRare {
+    /// Selection highlight supplied by `El::selection_color_within`, or `None` to inherit it.
+    pub(crate) selection_within: Option<crate::Color>,
     pub(crate) looping: Option<Box<rune_motion::LoopSpec>>,
     pub(crate) loop_times: Option<u32>,
     pub(crate) trace_name: Option<&'static str>,
@@ -270,6 +272,7 @@ impl Empty for ElCold {
 
 impl Empty for ElRare {
     const EMPTY: &'static Self = &ElRare {
+        selection_within: None,
         looping: None, loop_times: None, trace_name: None, trace_namespace: None,
         ride_bottom: None, role: "group", live: Vec::new(), above: None, above_boundary: None,
         portal: None, span_y_of: None, frame_motion: None, opacity_motion: None, lead: None,

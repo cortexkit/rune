@@ -142,10 +142,11 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
         return a.live.is_none();
     }
     let crate::el::TextCold {
-        rare, selection, copy_prefix, span_radius, text_indent, fade_em,
+        rare, selection, selection_inked, copy_prefix, span_radius, text_indent, fade_em,
         copy_breaks, align_y, mono_tab_columns, link_cursor, secure_revealed, secure_concealed,
     } = &**b;
     a.selection == *selection
+        && a.selection_inked == *selection_inked
         && a.copy_prefix == *copy_prefix
         && a.span_radius.to_bits() == span_radius.to_bits()
         && a.text_indent.to_bits() == text_indent.to_bits()

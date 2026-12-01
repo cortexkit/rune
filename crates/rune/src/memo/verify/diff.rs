@@ -335,7 +335,8 @@ fn diff_text(a: &El, b: &El, path: &str) -> Option<MemoDiff> {
 
 fn same_text_cold(ta: &TextSpec, tb: &TextSpec) -> bool {
     let (a, b) = (&ta.cold, &tb.cold);
-    if a.selection != b.selection || a.copy_prefix != b.copy_prefix || !f32_eq(a.span_radius, b.span_radius)
+    if a.selection != b.selection || a.selection_inked != b.selection_inked
+        || a.copy_prefix != b.copy_prefix || !f32_eq(a.span_radius, b.span_radius)
         || !f32_eq(a.text_indent, b.text_indent) || !f32_eq(a.fade_em, b.fade_em) || a.copy_breaks != b.copy_breaks
         || a.align_y != b.align_y || a.mono_tab_columns != b.mono_tab_columns || a.link_cursor != b.link_cursor
         || a.secure_revealed != b.secure_revealed
@@ -550,7 +551,7 @@ fn same_el_rare_other(a: &crate::el::ElRare, b: &crate::el::ElRare) -> bool {
         retained, retained_layer, glide, help_icons: _,
         help_cut_target: _, help_cut_rest: _, help_delay: _, help_anchor: _,
         material, native_view, aspect_fit, list_disc, wheel_scrolls, stick_bottom_stop,
-        scroll_snap, on_path, data: _, expanded_memo: _, memo_identity: _, virtual_flat: _,
+        scroll_snap, on_path, selection_within, data: _, expanded_memo: _, memo_identity: _, virtual_flat: _,
         scroll_source: _, virtual_source: _, virtual_append_source: _, virtual_items_source: _,
     } = b;
     opt_box_eq(&a.looping, looping) && a.loop_times == *loop_times && a.trace_name == *trace_name
@@ -581,6 +582,7 @@ fn same_el_rare_other(a: &crate::el::ElRare, b: &crate::el::ElRare) -> bool {
         && a.wheel_scrolls == *wheel_scrolls
         && a.stick_bottom_stop == *stick_bottom_stop && a.scroll_snap == *scroll_snap
         && a.on_path.is_some() == on_path.is_some()
+        && a.selection_within == *selection_within
 }
 
 fn diff_handlers(a: &Handlers, b: &Handlers, path: &str) -> Option<MemoDiff> {

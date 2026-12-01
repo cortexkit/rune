@@ -14,6 +14,7 @@ fn test_inherited() -> InheritedFlatten {
         selection_off: false,
         freeze_while_selected: false,
         in_secure: false,
+        selection_within: None,
         flow: crate::el::Flow::Ltr,
         directed: false,
         trace_namespace: None,

@@ -81,6 +81,7 @@ struct AuthorCtx {
     selection_off: bool,
     freeze_while_selected: bool,
     in_secure: bool,
+    selection_within: Option<crate::Color>,
     group: Option<Rc<str>>,
     flow: Flow,
     directed: bool,
@@ -99,6 +100,7 @@ impl Default for AuthorCtx {
             selection_off: false,
             freeze_while_selected: false,
             in_secure: false,
+            selection_within: None,
             group: None,
             flow: Flow::Ltr,
             directed: false,
@@ -132,11 +134,11 @@ fn collect_portals(
     out: &mut Vec<ExtractedPortal>,
 ) {
     let prev_len = path_buf.len();
-    let (saved_path, base_ctx) = if let Some(meta) = el
+    let (saved_path, base_ctx) = if let Some((meta, owner_selection)) = el
         .cold
         .get()
         .and_then(|c| c.portal.as_deref())
-        .and_then(|p| p.meta.as_ref())
+        .and_then(|p| p.meta.as_ref().map(|meta| (meta, p.owner_selection_within)))
     {
         let saved = std::mem::take(path_buf);
         push_portal_root(path_buf, &meta.owner_path, meta.slot, el.key.as_deref());
@@ -149,6 +151,7 @@ fn collect_portals(
             selection_off: meta.owner_selection_off() || ctx.selection_off,
             freeze_while_selected: !base_in_secure && (meta.owner_freeze_while_selected() || ctx.freeze_while_selected),
             in_secure: base_in_secure,
+            selection_within: owner_selection.or(ctx.selection_within),
             group: ctx.group.clone(),
             flow: if meta.owner_directed() {
                 meta.owner_flow
@@ -177,6 +180,7 @@ fn collect_portals(
         selection_enabled,
         freeze_own,
         secure_own,
+        selection_own,
         animated_changes,
         instant_entrances_own,
         trace_ns_own,
@@ -188,13 +192,14 @@ fn collect_portals(
             c.selection_enabled,
             c.freeze_while_selected,
             c.a11y.secure,
+            c.selection_within,
             c.animated_changes,
             c.instant_entrances,
             c.trace_namespace,
             c.motion,
             c.portal.as_deref().is_some_and(|p| !p.portals.is_empty()),
         ),
-        None => (false, None, None, false, false, false, None, None, false),
+        None => (false, None, None, false, None, false, false, None, None, false),
     };
     let disabled = disabled_own || base_ctx.disabled;
     let selection_off = crate::el::selection_off(selection_enabled, base_ctx.selection_off);
@@ -217,6 +222,7 @@ fn collect_portals(
         selection_off,
         freeze_while_selected,
         in_secure,
+        selection_within: selection_own.or(base_ctx.selection_within),
         group,
         flow,
         directed,
@@ -406,7 +412,9 @@ fn finalize_portal_content(
     if ctx.directed { meta_flags |= PortalFlags::OWNER_DIRECTED; }
     if ctx.instant_changes { meta_flags |= PortalFlags::OWNER_INSTANT_CHANGES; }
     if ctx.instant_entrances { meta_flags |= PortalFlags::OWNER_INSTANT_ENTRANCES; }
-    content.cold_mut().portal_mut().meta = Some(PortalMeta {
+    let portal = content.cold_mut().portal_mut();
+    portal.owner_selection_within = ctx.selection_within;
+    portal.meta = Some(PortalMeta {
         target,
         owner_path: Rc::clone(&owner_path),
         slot,
