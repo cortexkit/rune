@@ -33,6 +33,7 @@ mod kit_motion;
 mod link_callout;
 mod list_keyboard;
 mod loader_rate;
+mod menu_anchor;
 mod menu_description;
 mod menu_look;
 mod menu_open;
