@@ -86,6 +86,7 @@ struct AuthorCtx {
     #[doc(hidden)] pub inert: bool,
     #[doc(hidden)] pub disabled: bool,
     selection_off: bool,
+    selection_within: Option<crate::Color>,
     freeze_while_selected: bool,
     in_secure: bool,
     group: Option<Rc<str>>,
@@ -106,6 +107,7 @@ impl Default for AuthorCtx {
             inert: false,
             disabled: false,
             selection_off: false,
+            selection_within: None,
             freeze_while_selected: false,
             in_secure: false,
             group: None,
@@ -165,6 +167,7 @@ fn collect_portals(
             inert: base_hidden || meta.owner_inert() || ctx.inert,
             disabled: ctx.disabled,
             selection_off: meta.owner_selection_off() || ctx.selection_off,
+            selection_within: ctx.selection_within,
             freeze_while_selected: !base_in_secure
                 && (meta.owner_freeze_while_selected() || ctx.freeze_while_selected),
             in_secure: base_in_secure,
@@ -238,6 +241,7 @@ fn collect_portals(
         inert,
         disabled,
         selection_off,
+        selection_within: el.cold.selection_within.or(base_ctx.selection_within),
         freeze_while_selected,
         in_secure,
         group,
@@ -466,7 +470,14 @@ fn finalize_portal_content(
             | if fs.weight { 0 } else { PortalFlags::OWNER_NO_SYNTH_WEIGHT }
             | if fs.style { 0 } else { PortalFlags::OWNER_NO_SYNTH_STYLE };
     }
-    content.cold_mut().portal_mut().meta = Some(PortalMeta {
+    let cold = content.cold_mut();
+    // The extracted subtree crosses to a different parent. Preserve the author's palette
+    // on its root unless that root already has its own palette.
+    if cold.selection_within.is_none() && ctx.selection_within.is_some() {
+        cold.selection_within = ctx.selection_within;
+    }
+    let portal = cold.portal_mut();
+    portal.meta = Some(PortalMeta {
         target,
         owner_path: Rc::clone(&owner_path),
         slot,

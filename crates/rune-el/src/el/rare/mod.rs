@@ -95,6 +95,7 @@ impl std::ops::DerefMut for ElCold {
 /// extras, native views, materials, custom data, and debug locations) allocated behind
 /// `ElCold::rare` only when populated.
 #[doc(hidden)] pub struct ElRare {
+    #[doc(hidden)] pub selection_within: Option<crate::Color>,
     pub looping: Option<Box<rune_motion::LoopSpec>>,
     #[doc(hidden)] pub loop_times: Option<u32>,
     pub transition: Option<Box<Transition>>,

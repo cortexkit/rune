@@ -356,6 +356,7 @@ const _: () = assert!(std::mem::size_of::<PortalMeta>() <= 128);
     pub overlay_target: Option<OverlayTarget>,
     #[doc(hidden)] pub portals: Vec<PortalEntry>,
     pub meta: Option<PortalMeta>,
+    /// Selection colour inherited from the logical owner before the portal is flattened.
     #[doc(hidden)] pub escape_band: Option<EscapeBand>,
     /// Marked `true` on the logical owner after commit extracts one or more portals from it so
     /// incremental accessibility caching refreshes its relations when portals open, close, or

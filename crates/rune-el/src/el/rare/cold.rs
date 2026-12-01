@@ -408,7 +408,7 @@ impl Empty for ElRare {
     const EMPTY: &'static Self = &ElRare {
         looping: None, loop_times: None, transition: None, motion: None,
         ride_bottom: None, role: "group", live: Vec::new(), above: None, above_boundary: None,
-        portal: None, span_y_of: None, frame_motion: None, opacity_motion: None, lead: None,
+        portal: None, selection_within: None, span_y_of: None, frame_motion: None, opacity_motion: None, lead: None,
         animated_changes: false, unmirrored: false, lang: None, text_wrap: None, font_synthesis: None, width_leads: false, instant_entrances: false, mount_whole: false, modal_exempt: false, contents: false, option_as_alt: OptionAsAlt::None,
         ime_purpose: ImePurpose::Normal, window_drag_cold: WindowDrag::None, transition_motion: None,
         transition_opacity_motion: None, enter_in_instant: false, opacity_in_unprompted: false, matched: None,

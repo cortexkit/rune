@@ -223,6 +223,7 @@ pub fn is_plain_virtual_container(el: &El) -> bool {
         || c.selection_enabled.is_some()
         || c.trailing_space_on_double_click.is_some()
         || c.freeze_while_selected.is_some()
+        || c.selection_within.is_some()
     {
         return false;
     }
@@ -409,6 +410,7 @@ pub(super) struct MatchedPlainRoot {
         && parent_node.flow() == crate::el::Flow::Ltr
         && parent_node.trace_namespace.is_none()
         && parent_node.text_wrap.is_none()
+        && parent_node.selection_within.is_none()
         && parent_node.text().is_none()
         && parent_node.hover_within_idx != types::NodeTables::OVERFLOW
         && parent_node.lang_idx != types::NodeTables::OVERFLOW

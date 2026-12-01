@@ -58,7 +58,7 @@ impl RuntimeCore {
         }
         match n.input.as_deref() {
             Some(inp) => inp.drag_selection && !inp.edit.is_secure(),
-            None => self.is_selectable(i) && n.text().is_some_and(|t| !t.cold.no_drag_selection),
+            None => self.is_selectable(i) && n.text().is_some_and(|t| !t.cold.no_drag_selection()),
         }
     }
 

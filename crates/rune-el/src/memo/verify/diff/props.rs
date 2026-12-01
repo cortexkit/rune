@@ -100,6 +100,7 @@ fn diff_el_rare_other(a: &ElRare, b: &ElRare, is_secure: bool) -> Option<String>
         virtual_rows_prefix_version,
         virtual_rows_append_only,
         virtual_selection_skip_eager,
+        selection_within,
         virtual_overscan,
         virtual_keep_mounted_up_to,
         virtual_initial_quiet_prefix,
@@ -164,6 +165,7 @@ fn diff_el_rare_other(a: &ElRare, b: &ElRare, is_secure: bool) -> Option<String>
     cmp_opt_eq!(a.lang, lang, "lang", is_secure);
     cmp_opt_eq!(a.text_wrap, text_wrap, "text_wrap");
     cmp_opt_eq!(a.font_synthesis, font_synthesis, "font_synthesis");
+    cmp_opt_eq!(a.selection_within, selection_within, "selection_within");
     cmp_eq!(a.width_leads, width_leads, "width_leads");
     cmp_eq!(a.instant_entrances, instant_entrances, "instant_entrances");
     cmp_eq!(a.mount_whole, mount_whole, "mount_whole");

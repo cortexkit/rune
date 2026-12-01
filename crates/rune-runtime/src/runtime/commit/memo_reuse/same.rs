@@ -378,6 +378,7 @@ fn same_el_rare(a: &crate::el::ElRare, b: &crate::el::ElRare, expanded_virtual_r
         above,
         above_boundary,
         portal,
+        selection_within,
         span_y_of,
         frame_motion,
         opacity_motion,
@@ -470,6 +471,7 @@ fn same_el_rare(a: &crate::el::ElRare, b: &crate::el::ElRare, expanded_virtual_r
         && a.above == *above
         && a.above_boundary == *above_boundary
         && a.portal.is_none()
+        && a.selection_within == *selection_within
         && portal.is_none()
         && a.span_y_of == *span_y_of
         && opt_motion_eq(&a.frame_motion, frame_motion)

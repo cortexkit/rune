@@ -362,9 +362,9 @@ impl El {
             i.drag_selection = on;
         } else if let Some(t) = &mut self.text {
             if !on {
-                t.cold.no_drag_selection = true;
+                t.cold.set_no_drag_selection(true);
             } else if let Some(cold) = t.cold.get_mut_if_some() {
-                cold.no_drag_selection = false;
+                cold.set_no_drag_selection(false);
             }
         }
         self
@@ -375,10 +375,11 @@ impl El {
             i.selection = color;
             i.selection_inked = true;
         }
-        if self.text.as_deref().is_some_and(|t| t.cold.selection != color)
+        if self.text.as_deref().is_some_and(|t| !t.cold.selection_inked() || t.cold.selection != color)
             && let Some(t) = &mut self.text
         {
             t.cold.selection = color;
+            t.cold.mark_selection_inked();
         }
         self
     }

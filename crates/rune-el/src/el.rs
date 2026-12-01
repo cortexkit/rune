@@ -133,7 +133,7 @@ pub use rare::AsHostedNativeView;
 pub use rune_motion::Cycle;
 pub use scroll::{DragAutoScroll, FocusReveal, HostMomentum, HostTrackpadScrollPhysics, KeyScroll, KeyboardDismissMode, MaintainVisibleContentPosition, OverscrollBehavior, ScrollFade, ScrollMotion, ScrollPhysics, ScrollPhysicsBounds, ScrollSnapAlign, ScrollSnapAxis, ScrollSnapStop, ScrollSnapType, ScrollSpec, SharedScrollPhysics, TouchScrollPhysics, TrackpadScrollPhysics, VisibleRows, WebTrackpadScrollPhysics};
 #[doc(hidden)] pub use scroll::{AtBottomFn, FadeStyle, ScrollAxes, ScrollEdges, ScrollSnapFn, ScrollSnapSpec, VisibleRowsDetailFn, VisibleRowsFn};
-pub use selection_scope::{apply_selection_off, freeze_selected, selection_off};
+pub use selection_scope::{apply_selection_off, apply_selection_within, freeze_selected, selection_off};
 pub use selection_style::{CaretShape, CaretStyle, SelectionStyle};
 pub use shader::{ElementShader, MAX_SHADER_TEXTURES, MAX_SHADER_UNIFORM_BYTES, MAX_SHADER_UNIFORM_FLOATS, ShaderPending, ShaderSpec, ShaderStatus, ShaderUniforms};
 #[doc(hidden)] pub use sticky::{Sticky, StickyEdge};

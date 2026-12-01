@@ -1093,6 +1093,7 @@ fn inline_transition_presets_skip_node_cold_and_preserve_semantics() {
     // Packing a shared preset `ElRare` when `NodeRare` is required (e.g. `trace_name`) must borrow
     // `ElRare` and allocate no more than `trace_name` alone (zero `ElRare` or `Box<Transition>` clone).
     let empty_meta = || source::ColdMeta {
+        selection_within: None,
         custom_role: None,
         trace_namespace: None,
         text_wrap: None,

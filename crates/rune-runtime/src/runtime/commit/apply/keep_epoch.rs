@@ -66,6 +66,7 @@ fn same_node_rare(
         };
     }
     let crate::runtime::types::NodeRare {
+        selection_within,
         custom_role, input, trace_name, trace_namespace, text_wrap, ride_bottom, live, retired_size_frac, run_layout,
         tabular_layout, live_text_seen, live_placeholder, looping, loop_times, frame_motion,
         opacity_motion, lead, transition_motion, transition_opacity_motion, enter_in_instant, opacity_in_unprompted, mount_whole, modal_exempt, contents,
@@ -107,6 +108,7 @@ fn same_node_rare(
     };
     same_dynamic
         && a.custom_role == *custom_role
+        && a.selection_within == *selection_within
         && a.trace_name == *trace_name
         && a.trace_namespace == *trace_namespace
         && a.text_wrap == *text_wrap

@@ -45,6 +45,7 @@ impl Clone for ElRare {
             above: self.above.clone(),
             above_boundary: self.above_boundary.clone(),
             portal: self.portal.clone(),
+            selection_within: self.selection_within,
             span_y_of: self.span_y_of.clone(),
             frame_motion: self.frame_motion.clone(),
             opacity_motion: self.opacity_motion.clone(),

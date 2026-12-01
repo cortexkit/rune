@@ -303,6 +303,7 @@ impl Place {
 
 #[doc(hidden)] pub struct ColdMeta {
     #[doc(hidden)] pub custom_role: Option<&'static str>,
+    #[doc(hidden)] pub selection_within: Option<crate::Color>,
     #[doc(hidden)] pub trace_namespace: Option<(&'static str, &'static str)>,
     #[doc(hidden)] pub text_wrap: Option<crate::text::TextWrap>,
     #[doc(hidden)] pub memo: Option<(Rc<str>, u64)>,

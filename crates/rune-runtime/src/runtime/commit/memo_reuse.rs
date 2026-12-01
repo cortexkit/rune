@@ -65,6 +65,8 @@ impl ScrollXRootExpect {
     #[doc(hidden)] pub inert: bool,
     /// The parent's `El::selection_enabled(false)` subtree.
     #[doc(hidden)] pub selection_off: bool,
+    /// The nearest selection colour scope at or above the parent.
+    #[doc(hidden)] pub selection_within: Option<Color>,
     #[doc(hidden)] pub freeze_while_selected: bool,
     #[doc(hidden)] pub in_secure: bool,
     /// The parent's flow (`El::dir`).
@@ -221,6 +223,7 @@ impl FlattenedMemo {
             hidden,
             inert,
             selection_off: parent.is_some_and(|p| nodes[p].selection_off()),
+            selection_within: parent.and_then(|p| nodes[p].selection_within),
             freeze_while_selected: !parent.is_some_and(|p| nodes[p].in_secure())
                 && parent.is_some_and(|p| nodes[p].freeze_while_selected()),
             in_secure: parent.is_some_and(|p| nodes[p].in_secure()),

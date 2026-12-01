@@ -673,8 +673,8 @@ fn demoted_readonly_input_preserves_drag_selection_false_without_growing_hot_str
     let on_i = rt.tree.find_slot(|n| n.key.as_deref() == Some("ro-on")).unwrap();
     assert!(rt.tree.node(off_i).input.is_none(), "ro-off must demote");
     assert!(rt.tree.node(on_i).input.is_none(), "ro-on must demote");
-    assert!(rt.tree.node(off_i).text().unwrap().cold.no_drag_selection);
-    assert!(!rt.tree.node(on_i).text().unwrap().cold.no_drag_selection);
+    assert!(rt.tree.node(off_i).text().unwrap().cold.no_drag_selection());
+    assert!(!rt.tree.node(on_i).text().unwrap().cold.no_drag_selection());
     assert!(!rt.core().can_drag_selection_out(off_i));
     assert!(rt.core().can_drag_selection_out(on_i));
 

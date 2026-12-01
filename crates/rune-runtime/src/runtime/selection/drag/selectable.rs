@@ -53,7 +53,7 @@ impl RuntimeCore {
         let Some(n) = self.tree.get_node(i) else { return false };
         let Some(spec) = n.text() else { return false };
         if spec.redacted
-            || spec.cold.no_drag_selection
+            || spec.cold.no_drag_selection()
             || !self.is_selectable(i)
             || self.node_disabled(i)
             || !self.allowed(i)
@@ -143,7 +143,7 @@ impl RuntimeCore {
             || self.edit.selectable.shift
             || !self.kbd.held_mods.is_empty()
             || self.selectable_drag_blocked(primary)
-            || self.tree.get_node(i).and_then(|n| n.text()).is_some_and(|t| t.cold.no_drag_selection)
+            || self.tree.get_node(i).and_then(|n| n.text()).is_some_and(|t| t.cold.no_drag_selection())
         {
             return false;
         }
@@ -178,7 +178,7 @@ impl RuntimeCore {
             && self.has_nonempty_selection()
             && self.live_index(source_path).is_some_and(|si| {
                 self.is_selectable(si)
-                    && self.tree.node(si).text().is_some_and(|t| !t.cold.no_drag_selection)
+                    && self.tree.node(si).text().is_some_and(|t| !t.cold.no_drag_selection())
                     && !self.node_disabled(si)
                     && self.allowed(si)
                     && !self.tree.node_is_secure(si)

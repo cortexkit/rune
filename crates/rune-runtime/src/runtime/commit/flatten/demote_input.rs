@@ -56,9 +56,9 @@ fn build_rich_copy_spec(inp: &InputSpec) -> RichCopySpec {
     }
     t.selectable = true;
     if !inp.drag_selection {
-        t.cold.no_drag_selection = true;
+        t.cold.set_no_drag_selection(true);
     } else if let Some(cold) = t.cold.get_mut_if_some() {
-        cold.no_drag_selection = false;
+        cold.set_no_drag_selection(false);
     }
     if no_cursor {
         t.flags.set(TextFlags::SELECTABLE_CURSOR, true);

@@ -8,6 +8,7 @@ use crate::runtime::types::{NodeLayoutFlags, NodeRare};
 #[inline]
 fn needs_node_rare_meta(meta: &ColdMeta) -> bool {
     meta.custom_role.is_some()
+        || meta.selection_within.is_some()
         || meta.trace_namespace.is_some()
         || meta.text_wrap.is_some()
         || meta.window_drag != crate::el::WindowDrag::None
@@ -99,6 +100,7 @@ fn node_cold_meta_only(meta: ColdMeta) -> NodeCold {
     let rare = if needs_node_rare_meta(&meta) {
         crate::cold::Cold::from_owned(NodeRare {
             custom_role: meta.custom_role,
+            selection_within: meta.selection_within,
             input: meta.input,
             trace_name: None,
             trace_namespace: meta.trace_namespace,
@@ -239,6 +241,7 @@ macro_rules! build_node_rare {
         let transition = take_cold_transition!($mode, $r.transition);
         (crate::cold::Cold::from_owned(NodeRare {
             custom_role: $m.custom_role,
+            selection_within: $m.selection_within,
             input: $m.input,
             trace_name: $trace_name,
             trace_namespace: $m.trace_namespace,

@@ -39,6 +39,7 @@ pub(super) struct NodeHeader {
     pub(super) hidden: bool,
     pub(super) inert: bool,
     pub(super) selection_off: bool,
+    pub(super) selection_within: Option<crate::Color>,
     pub(super) in_secure: bool,
     pub(super) lang_idx: u8,
     pub(super) inline_cold_bits: u8,
@@ -374,6 +375,8 @@ pub(super) fn enter_node_prefix(
         portal_meta.is_some_and(crate::el::PortalMeta::owner_selection_off)
             || parent.is_some_and(|p| t.tree.node(p).selection_off()),
     );
+    let selection_within = el_ref.cold.selection_within
+        .or_else(|| parent.and_then(|p| t.tree.node(p).selection_within));
     let el_is_secure =
         el_ref.cold.get().is_some_and(|c| {
             c.a11y.secure || c.input.as_deref().is_some_and(|i| i.edit.is_secure())
@@ -466,6 +469,7 @@ pub(super) fn enter_node_prefix(
             hidden,
             inert,
             selection_off,
+            selection_within,
             in_secure,
             lang_idx,
             inline_cold_bits,
@@ -515,7 +519,7 @@ pub(super) fn push_flattened_node(
         cold_is_empty,
         style,
         demoted,
-        input,
+        mut input,
         pixel_aspect,
         aspect_fit,
         hover_within_idx,
@@ -547,6 +551,7 @@ pub(super) fn push_flattened_node(
         hidden,
         inert,
         selection_off,
+        selection_within,
         in_secure,
         lang_idx,
         inline_cold_bits,
@@ -577,6 +582,9 @@ pub(super) fn push_flattened_node(
     if selection_off {
         crate::el::apply_selection_off(&mut text, &mut handlers);
     }
+    if let Some(color) = selection_within {
+        crate::el::apply_selection_within(&mut text, input.as_deref_mut(), color);
+    }
     let (mut extra_children, scroll_chrome) = if let Some(bind) = on_path {
         let mut patch = crate::el::PathBind::default();
         bind(&path, &mut patch);
@@ -603,6 +611,7 @@ pub(super) fn push_flattened_node(
         && input.is_none()
         && scroll_chrome.is_none()
         && focus.is_empty()
+        && selection_within.is_none()
         && static_scale.to_bits() == 1.0f32.to_bits()
         && time_scale.to_bits() == 1.0f32.to_bits()
     {
@@ -618,6 +627,7 @@ pub(super) fn push_flattened_node(
         pack_cold(
             ColdMeta {
                 custom_role,
+                selection_within,
                 trace_namespace, text_wrap,
                 memo,
                 window_drag,

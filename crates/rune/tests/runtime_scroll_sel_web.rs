@@ -348,6 +348,8 @@ pub mod runtime {
         use super::*;
         #[allow(unused_imports)]
         pub use rune_runtime::runtime::selection::*;
+        #[path = "selection_within_tests.rs"]
+        mod selection_within_tests;
         #[path = "selection/caret_style_tests.rs"]
         mod caret_style_tests;
         #[path = "selection/conceal_tests.rs"]
