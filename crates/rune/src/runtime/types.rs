@@ -195,6 +195,9 @@ pub(crate) struct Node {
     pub(crate) inert: bool,
     /// Inside an `El::selection_enabled(false)` subtree no `true` reopens: its texts don't select.
     pub(crate) selection_off: bool,
+    /// The highlight of the nearest `El::selection_color_within` at or above it, which its
+    /// texts and fields without their own take.
+    pub(crate) selection_within: Option<crate::Color>,
     /// The direction it lays out in (`El::dir`, its own or inherited): right to left, its
     /// children's x mirror inside it and its inset's sides swap.
     pub(crate) flow: crate::el::Flow,
@@ -303,6 +306,7 @@ impl Node {
             whole: false,
             inert: false,
             selection_off: old.selection_off,
+            selection_within: old.selection_within,
             flow: old.flow,
             directed: old.directed,
             pin: old.pin,
