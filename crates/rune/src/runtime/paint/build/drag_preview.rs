@@ -103,6 +103,7 @@ fn clone_visual_node(old: &Node, id: NodeId, parent: Option<usize>, local: MRect
         inset: old.inset, motion: Spring::NONE, static_scale: old.static_scale, time_scale: 1.0,
         in_row: RowLayout::Free, width_leads: false, instant_changes: true, animated_changes: false,
         instant_entrances: true, streaming: false, whole: false, inert: true, selection_off: true,
+        selection_within: None,
         flow: old.flow, directed: old.directed, pin: old.pin, scale_track: false, group_fade: false,
         virtual_mount: false, virtual_list: false, virtual_items: false, selection_group: false,
         window_drag: crate::el::WindowDrag::None, ime_cursor: false,

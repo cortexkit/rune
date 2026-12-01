@@ -200,6 +200,8 @@ consumes them:
 11. **Focused `App::on_key`:** fallback with `tx.focused()` set for keys the focused control
     passed up.
 12. **Selectable text copy:** `Cmd/Ctrl+A` and `Cmd/Ctrl+C` on active read-only selections.
+    `El::selection_color_within` supplies the selection colour to text and fields in the subtree
+    unless they set their own.
 13. **Viewport paging:** `PageUp`, `PageDown`, `Home`, and `End` scroll the nearest overflowing
     scroll viewport around focus, the pointer, or the tree.
 
