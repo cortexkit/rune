@@ -325,6 +325,7 @@ impl Menu {
         self.look.surface_fill = Some(fill);
         self
     }
+    /// Adds a group label that wraps when it doesn't fit on one line.
     pub fn group_label(mut self, l: impl Into<String>) -> Self {
         self.entries.push(MenuEntry::Label(l.into()));
         self
@@ -498,10 +499,11 @@ impl Menu {
                 }
                 MenuEntry::Label(l) => {
                     let e = row().key(format!("label{i}")).center_y();
+                    let label = text(l).wrap_anywhere().shrink();
                     if standard {
-                        e.px(8.0).py(4.0).child(text(l).font(k.ty.text_xsmall_medium).color(c.text_weak))
+                        e.px(8.0).py(4.0).child(label.font(k.ty.text_xsmall_medium).color(c.text_weak))
                     } else {
-                        e.h(row_m.height).px(12.0).child(text(l).font(k.ty.small_medium).color(c.text_faint))
+                        e.min_h(row_m.height).px(12.0).child(label.font(k.ty.small_medium).color(c.text_faint))
                     }
                 }
             });
