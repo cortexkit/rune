@@ -153,7 +153,7 @@ impl Menu {
                 menu = menu.with_anchor_rect([x, y, w, h]).placement(Placement::BottomStart).gutter(4.0);
             }
             if let PopupAnchor::Key(anchor_key) = req.anchor() {
-                menu = menu.with_focus_return(anchor_key.clone());
+                menu = menu.focus_return(anchor_key.clone());
             }
         } else {
             let p = req.point();
