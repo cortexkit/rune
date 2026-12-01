@@ -35,6 +35,7 @@ mod loader_rate;
 mod menu_description;
 mod menu_look;
 mod menu_open;
+mod menu_radio;
 mod menu_submenu_keys;
 mod menu_submenu_nav;
 mod modal_wheel_outside;
