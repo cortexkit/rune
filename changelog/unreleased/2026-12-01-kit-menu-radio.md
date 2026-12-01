@@ -1,0 +1,1 @@
+- **Kit: `MenuItem::radio(on)` marks a mutually exclusive menu choice.** It uses the same check mark as `MenuItem::checked` and exposes the `menuitemradio` role and checked state to assistive technology.
