@@ -35,6 +35,7 @@ mod list_keyboard;
 mod loader_rate;
 mod menu_anchor;
 mod menu_description;
+mod menu_group_label;
 mod menu_look;
 mod menu_open;
 mod menu_radio;
