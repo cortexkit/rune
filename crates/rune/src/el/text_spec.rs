@@ -230,6 +230,8 @@ pub(crate) struct TextCold {
     pub(crate) rare: Cold<TextRare>,
     /// See [`El::selection_color`](crate::El::selection_color).
     pub(crate) selection: Color,
+    /// An explicit selection color takes precedence over an inherited one.
+    pub(crate) selection_inked: bool,
     /// See [`El::copy_prefix`](crate::El::copy_prefix).
     pub(crate) copy_prefix: Option<std::rc::Rc<str>>,
     /// See [`El::span_radius`](crate::El::span_radius), in points.
@@ -337,6 +339,7 @@ impl Empty for TextCold {
     const EMPTY: &'static Self = &TextCold {
         rare: Cold::NONE,
         selection: crate::el::DEFAULT_SELECTION,
+        selection_inked: false,
         copy_prefix: None,
         span_radius: crate::text::SPAN_RADIUS,
         text_indent: 0.0,

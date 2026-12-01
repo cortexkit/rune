@@ -200,6 +200,9 @@ pub(crate) struct ElCold {
     /// trailing spaces or tabs on Windows, `Some(true)` restores the platform rule under an
     /// ancestor's `false`; `None` inherits.
     pub(crate) trailing_space_on_double_click: Option<bool>,
+    /// `El::selection_color_within`: the selection highlight of the texts and fields in this
+    /// subtree that don't set their own; `None` inherits.
+    pub(crate) selection_within: Option<crate::Color>,
     #[cfg(debug_assertions)]
     pub(crate) scroll_source: Option<&'static std::panic::Location<'static>>,
     #[cfg(debug_assertions)]
@@ -288,6 +291,7 @@ impl Empty for ElCold {
         data: Vec::new(),
         selection_enabled: None,
         trailing_space_on_double_click: None,
+        selection_within: None,
         #[cfg(debug_assertions)]
         scroll_source: None,
         #[cfg(debug_assertions)]

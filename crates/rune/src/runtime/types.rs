@@ -40,6 +40,8 @@ pub(in crate::runtime) struct LivePlaceholder {
 /// specs, kept behind `Cold<NodeCold>` so `Node` fits in 256 bytes (four cache lines).
 #[derive(Clone)]
 pub(crate) struct NodeCold {
+    /// The nearest selection color scope at or above the node.
+    pub(crate) selection_within: Option<crate::Color>,
     /// Where `text_layout` cut the text for `El::truncate` and its kin.
     pub(crate) elided: Option<Elision>,
     pub(crate) input: Option<Box<InputSpec>>,
@@ -130,6 +132,7 @@ pub(crate) struct NodeCold {
 
 impl crate::cold::Empty for NodeCold {
     const EMPTY: &'static Self = &NodeCold {
+        selection_within: None,
         elided: None,
         input: None,
         focus: crate::cold::Cold::NONE,

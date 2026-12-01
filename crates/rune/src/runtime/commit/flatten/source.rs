@@ -269,6 +269,7 @@ pub(super) struct RefScratch<'a> {
 }
 
 pub(super) struct ColdMeta {
+    pub(super) selection_within: Option<crate::Color>,
     pub(super) trace_namespace: Option<(&'static str, &'static str)>,
     pub(super) memo: Option<(Rc<str>, u64)>,
     pub(super) mirror: bool,

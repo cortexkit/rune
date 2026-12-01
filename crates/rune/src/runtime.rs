@@ -324,6 +324,8 @@ mod selection_api_tests;
 #[cfg(test)]
 mod selection_enabled_tests;
 #[cfg(test)]
+mod selection_within_tests;
+#[cfg(test)]
 mod trailing_space_tests;
 #[cfg(test)]
 mod anchored_grow_tests;

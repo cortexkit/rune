@@ -173,10 +173,11 @@ fn same_text_cold(a: &crate::cold::Cold<crate::el::TextCold>, b: &crate::cold::C
         return a.live.is_none();
     }
     let crate::el::TextCold {
-        rare, selection, copy_prefix, span_radius, text_indent, fade_em,
+        rare, selection, selection_inked, copy_prefix, span_radius, text_indent, fade_em,
         copy_breaks, align_y, mono_tab_columns, link_cursor, secure_revealed,
     } = &**b;
     a.selection == *selection
+        && a.selection_inked == *selection_inked
         && a.copy_prefix == *copy_prefix
         && a.span_radius.to_bits() == span_radius.to_bits()
         && a.text_indent.to_bits() == text_indent.to_bits()
@@ -493,7 +494,7 @@ fn same_node_cold(a: &crate::cold::Cold<NodeCold>, b: &crate::cold::Cold<NodeCol
         return a.input.is_none() && a.live.is_empty() && a.live_placeholder.is_none();
     }
     let NodeCold {
-        elided, input, focus, static_scale, time_scale,
+        elided, input, focus, static_scale, time_scale, selection_within,
         trace_name, trace_namespace, ride_bottom, label, live, run_layout, tabular_layout,
         live_text_seen, live_placeholder, looping, loop_times, frame_motion, opacity_motion, lead,
         transition, transition_motion, transition_opacity_motion, enter_in_instant, matched, matched_motion, above,
@@ -508,6 +509,7 @@ fn same_node_cold(a: &crate::cold::Cold<NodeCold>, b: &crate::cold::Cold<NodeCol
     a.input.is_none()
         && input.is_none()
         && a.elided == *elided
+        && a.selection_within == *selection_within
         && a.static_scale.to_bits() == static_scale.to_bits()
         && a.time_scale.to_bits() == time_scale.to_bits()
         && same_focus(&a.focus, focus)

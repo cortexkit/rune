@@ -159,6 +159,7 @@ impl El {
         if let Some(t) = &mut self.text {
             t.cold.caret = Some(caret);
             t.cold.selection = selection;
+            t.cold.selection_inked = true;
         }
         self
     }
@@ -572,12 +573,16 @@ impl El {
         self
     }
     /// The selection highlight of [`El::selectable`] text or a text field, drawn alike for both.
+    /// It beats an ancestor's [`El::selection_color_within`].
     pub fn selection_color(mut self, color: Color) -> Self {
         if let Some(i) = self.cold.get_mut_if_some().and_then(|c| c.input.as_deref_mut()) {
             i.selection = color;
             i.selection_inked = true;
         }
-        if let Some(t) = &mut self.text { t.cold.selection = color; }
+        if let Some(t) = &mut self.text {
+            t.cold.selection = color;
+            t.cold.selection_inked = true;
+        }
         self
     }
     /// Binds the field to a `TextEdit` in app state. `f` may capture (a row index, say); wrap

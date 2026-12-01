@@ -1,6 +1,7 @@
 //! Turning text selection off for a whole subtree or window
 //! ([`El::selection_enabled`](crate::El::selection_enabled)), with a way back in for the values
-//! under it that people should still be able to copy.
+//! under it that people should still be able to copy, and colouring a whole subtree's or
+//! window's selections ([`El::selection_color_within`](crate::El::selection_color_within)).
 
 use super::*;
 
@@ -61,6 +62,28 @@ impl El {
         self.cold_mut().trailing_space_on_double_click = Some(on);
         self
     }
+
+    /// The selection highlight of the [`El::selectable`] texts and text fields in this element
+    /// and everything under it that don't set their own with [`El::selection_color`] (or
+    /// [`El::caret`]). A nearer ancestor's colour wins over a farther one's. Set on the view's
+    /// root, it colours a window's selections, so a light theme sets it once instead of on every
+    /// text. Without any, selectable text keeps its 20% white and a text field its text colour
+    /// at 20%. [`El::selection_style`] still takes over the highlight of a text or field that
+    /// sets one. Unbuilt `virtual_rows` follow it once they mount.
+    ///
+    /// ```
+    /// use rune::{Color, El, col, text};
+    ///
+    /// let highlight = Color { r: 0.2, g: 0.45, b: 1.0, a: 0.3 };
+    /// let _view: El = col()
+    ///     .selection_color_within(highlight)
+    ///     .child(text("Drawn with the view's highlight").selectable(true))
+    ///     .child(text("Its own").selectable(true).selection_color(Color::WHITE.alpha(0.3)));
+    /// ```
+    pub fn selection_color_within(mut self, color: Color) -> Self {
+        self.cold_mut().selection_within = Some(color);
+        self
+    }
 }
 
 /// Whether an element with `own` ([`El::selection_enabled`]) under a parent with `parent_off`
@@ -87,4 +110,24 @@ pub(crate) fn apply_selection_off(
             handlers.cursor = None;
         }
     }
+}
+
+/// Gives `text` and `input` the highlight of the nearest
+/// [`El::selection_color_within`] above them when they didn't set their own. It writes only a
+/// selectable text, so the labels of a coloured subtree don't each allocate a `TextCold`.
+pub(crate) fn apply_selection_within(
+    text: &mut Option<crate::cold::SharedBox<TextSpec>>,
+    input: Option<&mut InputSpec>,
+    color: Color,
+) {
+    if let Some(i) = input {
+        if !i.selection_inked { i.selection = color; }
+        return;
+    }
+    let Some(t) = text else { return };
+    if !t.selectable || t.cold.selection_inked || t.cold.selection == color {
+        return;
+    }
+    let t: &mut TextSpec = t;
+    t.cold.selection = color;
 }

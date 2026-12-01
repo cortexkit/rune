@@ -328,7 +328,7 @@ fn inherit_hover_within_slow(
 #[inline(always)]
 fn needs_node_cold(c: &crate::el::ElCold, meta: &ColdMeta) -> bool {
     let base = meta.trace_namespace.is_some() || meta.memo.is_some() || meta.pixel_aspect.is_some() || meta.aspect_fit.is_some()
-        || meta.input.is_some() || !meta.focus.is_empty()
+        || meta.input.is_some() || !meta.focus.is_empty() || meta.selection_within.is_some()
         || meta.static_scale.to_bits() != 1.0f32.to_bits()
         || meta.time_scale.to_bits() != 1.0f32.to_bits()
         || c.label.is_some() || c.help.is_some() || c.transition.is_some()
@@ -356,6 +356,7 @@ fn node_cold_meta_only(meta: ColdMeta) -> NodeCold {
     NodeCold {
         elided: None,
         input: meta.input,
+        selection_within: meta.selection_within,
         focus: meta.focus,
         static_scale: meta.static_scale,
         time_scale: meta.time_scale,
@@ -391,6 +392,7 @@ macro_rules! node_cold_from {
         NodeCold {
             elided: None,
             input: $m.input,
+            selection_within: $m.selection_within,
             focus: $m.focus,
             static_scale: $m.static_scale,
             time_scale: $m.time_scale,
@@ -548,6 +550,9 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
         el_ref.cold.selection_enabled,
         portal_meta.is_some_and(|m| m.owner_selection_off) || parent.is_some_and(|p| t.nodes[p].selection_off),
     );
+    let selection_within = el_ref.cold.selection_within
+        .or_else(|| portal_meta.and_then(|m| m.owner_selection_within))
+        .or_else(|| parent.and_then(|p| t.nodes[p].selection_within));
     let mirror = dir_effect == crate::el::DirEffect::Mirror;
     let (mut s, mut input) = el.new_scratch();
     if let Some(sx) = parent_sx { apply_scroll_x_child(el.style_mut(&mut s), sx); }
@@ -559,6 +564,7 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
         let (text_m, vis_m) = el.text_and_vis_mut(&mut s);
         take_foreground(text_m, input.as_deref_mut(), vis_m, t.memo_ctx.foreground);
     }
+    if let Some(c) = selection_within { crate::el::apply_selection_within(el.text_mut(&mut s), input.as_deref_mut(), c); }
     if el.vis(&s).border_layout {
         let (style, vis) = el.style_mut_and_vis(&mut s);
         device::border(style, vis, scale);
@@ -694,12 +700,13 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
         && aspect_fit.is_none()
         && input.is_none()
         && focus.is_empty()
+        && selection_within.is_none()
         && static_scale.to_bits() == 1.0f32.to_bits()
         && time_scale.to_bits() == 1.0f32.to_bits()
     {
         crate::cold::Cold::default()
     } else {
-        E::pack_cold(cold, ColdMeta { trace_namespace, memo, mirror, pixel_aspect, aspect_fit, input, focus, static_scale, time_scale })
+        E::pack_cold(cold, ColdMeta { trace_namespace, memo, mirror, pixel_aspect, aspect_fit, input, focus, static_scale, time_scale, selection_within })
     };
     let mut node_flags = types::NodeFlags::default();
     node_flags.set_in_row(in_row);
