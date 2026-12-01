@@ -26,14 +26,18 @@ pub struct MenuItem {
     badge: Option<String>,
     description: Option<String>,
     danger: bool,
-    /// Checkbox and radio items: whether the indicator shows.
-    checked: Option<bool>,
+    selection: Option<Selection>,
     pub(super) sub: Option<(Vec<MenuEntry>, bool)>,
     sub_placement: Placement,
     sub_min_width: f32,
     pub(super) sub_toggle: Option<SubToggle>,
     state: State,
     selects: Vec<Select>,
+}
+
+enum Selection {
+    Checkbox(bool),
+    Radio(bool),
 }
 
 impl MenuItem {
@@ -48,7 +52,7 @@ impl MenuItem {
             badge: None,
             description: None,
             danger: false,
-            checked: None,
+            selection: None,
             sub: None,
             sub_placement: Placement::RightStart,
             sub_min_width: 160.0,
@@ -113,9 +117,16 @@ impl MenuItem {
         self.danger = on;
         self
     }
-    /// A checkbox or radio item, showing the check when `on`.
+    /// A checkbox item, showing the check mark when `on`.
     pub fn checked(mut self, on: bool) -> Self {
-        self.checked = Some(on);
+        self.selection = Some(Selection::Checkbox(on));
+        self
+    }
+    /// A radio item for mutually exclusive choices. It shows the same check mark as
+    /// [`Self::checked`] when `on`, but is announced as a `menuitemradio`. The caller
+    /// determines which choice is checked.
+    pub fn radio(mut self, on: bool) -> Self {
+        self.selection = Some(Selection::Radio(on));
         self
     }
     /// A submenu trigger; `open` shows its entries at [`Self::submenu_placement`] (right-start
@@ -200,7 +211,7 @@ impl MenuItem {
         /// `Hover` paints the highlighted (keyboard-focused) row.
     );
     /// Runs `f` when the item is picked. Picking an item that isn't a checkbox or radio
-    /// ([`Self::checked`]) also closes the menu's open [`Self::on_submenu`] submenus first.
+    /// ([`Self::checked`] or [`Self::radio`]) also closes the menu's open [`Self::on_submenu`] submenus first.
     pub fn on_select<S: 'static>(self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_select_tx(move |s: &mut S, _: &mut Tx| f(s))
     }
@@ -217,7 +228,7 @@ impl MenuItem {
     /// Number of 16 pt trailing accessory columns this item occupies (check indicator and/or
     /// submenu chevron).
     pub(super) fn trailing_slots(&self) -> u8 {
-        u8::from(self.checked.is_some()) + u8::from(self.sub.is_some())
+        u8::from(self.selection.is_some()) + u8::from(self.sub.is_some())
     }
 
     pub(super) fn build(self, k: &Kit, style: MenuStyle, fallback_key: String, row_hover: Option<RowHover>, tree: &Closers, layer: &mut Vec<El>) -> El {
@@ -264,14 +275,19 @@ impl MenuItem {
             }
             None => content.child(label),
         };
+        let (role, checked) = match self.selection {
+            Some(Selection::Checkbox(on)) => ("menuitemcheckbox", Some(on)),
+            Some(Selection::Radio(on)) => ("menuitemradio", Some(on)),
+            None => ("menuitem", None),
+        };
         let mut e = row()
             .key(key.clone())
-            .role(if self.checked.is_some() { "menuitemcheckbox" } else { "menuitem" })
+            .role(role)
             .label(a11y_name.clone())
             .radius(if standard { k.radius.sm } else { row_m.radius })
             .gap(8.0)
             .center_y();
-        if let Some(on) = self.checked {
+        if let Some(on) = checked {
             e = e.checked(on);
         }
         if let Some(s) = &self.shortcut {
@@ -296,7 +312,7 @@ impl MenuItem {
             // One highlight for pointer and keys, landing at once like NSMenu's.
             e = e.focus_highlight(hover);
         }
-        let has_checked = self.checked.is_some();
+        let has_checked = checked.is_some();
         let has_sub = self.sub.is_some();
         e = e.child(content);
         if self.shortcut.is_some() || self.badge.is_some() || has_checked || has_sub || trailing_slots > 0 {
@@ -320,7 +336,7 @@ impl MenuItem {
                     .child(text(b).font(TextStyle { line_height: 11.0, ..k.ty.small_medium }).color(c.text_muted)),
             );
         }
-        if let Some(on) = self.checked {
+        if let Some(on) = checked {
             let mark = icon(k.glyph.check_small, 14.0)
                 .color(if standard { c.std_icon } else { c.icon_base })
                 .opacity(if on { 1.0 } else { 0.0 });
@@ -407,10 +423,10 @@ impl MenuItem {
         }
         e = k.disabled_dim(e, disabled && !standard);
         // A popup opens on its checked item (NSPopUpButton).
-        let mut e = e.focusable(!disabled).focus_selected(self.checked == Some(true)).disabled(disabled);
+        let mut e = e.focusable(!disabled).focus_selected(checked == Some(true)).disabled(disabled);
         if !disabled {
             // A checkbox or radio pick may keep the menu open, so it leaves submenus alone.
-            let closers: Closers = if self.checked.is_some() { Rc::new([]) } else { tree.clone() };
+            let closers: Closers = if checked.is_some() { Rc::new([]) } else { tree.clone() };
             for select in self.selects {
                 e = select(e, closers.clone());
             }
