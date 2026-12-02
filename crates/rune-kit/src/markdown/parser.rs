@@ -369,7 +369,7 @@ pub(super) fn parse_doc_tail(src: &str, dialect: Dialect) -> (ParsedDoc, Tail) {
                 Tag::HtmlBlock if dialect.html_as_text => {
                     b.drop_active();
                     b.flush_inline();
-                    b.inline = Some((InlineKind::Para, Inline::default(), Vec::new(), SpanMap::default()));
+                    b.inline = Some((InlineKind::Html, Inline::default(), Vec::new(), SpanMap::default()));
                 }
                 _ => {}
             },
@@ -468,7 +468,10 @@ pub(super) fn parse_doc_tail(src: &str, dialect: Dialect) -> (ParsedDoc, Tail) {
             Event::Html(t) if dialect.html_as_text => {
                 if b.code.is_none() {
                     let inl = b.inline();
+                    let start = inl.1.text.len();
                     push_html_text(&mut inl.1.text, &mut inl.3, &t, range, '\n');
+                    let end = inl.1.text.len();
+                    b.literal_html_ranges.push((start, end));
                 }
             }
             Event::Code(t) => {

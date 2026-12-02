@@ -1,0 +1,1 @@
+- With `Markdown::html_as_text(true)`, keep literal HTML blocks' final line breaks and leave URLs inside raw HTML tags and comments as plain text.
