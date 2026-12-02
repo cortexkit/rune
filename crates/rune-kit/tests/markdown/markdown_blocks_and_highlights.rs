@@ -1,12 +1,67 @@
 
 use rune::{Color, Cx, El, Env, Runtime, ScrollSpec, col};
-use rune_kit::markdown::{Block, Highlight, Style, parse};
+use rune_kit::markdown::{Block, Dialect, Highlight, Rendered, Style, parse, parse_with};
 use rune_kit::{Kit, Markdown, MarkdownStyle};
 
 use crate::support::settle;
 
 fn by_key<S>(rt: &Runtime<S>, key: &str) -> rune::runtime::ElementInfo {
     rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key}"))
+}
+
+fn assert_literal_html(src: &str, block: usize, shown: &str, literal: &str) {
+    fn view(src: &String, _: &mut Cx<String>) -> El {
+        Markdown::new(src.clone()).html_as_text(true).build(&Kit::neutral(true))
+    }
+    let mut rt = Runtime::new(src.to_owned(), view, (480.0, 400.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let elem = by_key(&rt, &format!("b{block}"));
+    // The text engine adds invisible isolates around some left-to-right runs.
+    let text = elem.text.unwrap().replace(['\u{2066}', '\u{2069}'], "");
+    assert_eq!(text, shown);
+    assert_eq!(elem.text_color, Some(Kit::neutral(true).c.text_base));
+
+    let out = shown.find(literal).unwrap();
+    let at = src.find(literal).unwrap();
+    let rendered = Rendered::new_with(src, Dialect::default().html_as_text(true));
+    let expected = at..at + literal.len();
+    assert_eq!(rendered.source_ranges(src, block, out..out + literal.len()), [expected]);
+}
+
+#[test]
+fn inline_html_tag_draws_in_the_surrounding_emphasis() {
+    let src = "See *the <project-memory> tag* here.";
+    assert_literal_html(src, 0, "See the <project-memory> tag here.", "<project-memory>");
+    let blocks = parse_with(src, Dialect::default().html_as_text(true));
+    let Block::Para(p) = &blocks[0] else { panic!("{blocks:?}") };
+    assert_eq!(p.spans, [(4, 28, Style::Em)]);
+}
+
+#[test]
+fn inline_html_anchor_draws_as_text_not_a_link() {
+    let src = r#"See <a href="x">link</a> here."#;
+    assert_literal_html(src, 0, src, r#"<a href="x">link</a>"#);
+    let blocks = parse_with(src, Dialect::default().html_as_text(true));
+    let Block::Para(p) = &blocks[0] else { panic!("{blocks:?}") };
+    assert!(p.links.is_empty());
+}
+
+#[test]
+fn html_block_draws_as_its_own_paragraph() {
+    let src = "Before\n\n<div>\nhello\n</div>\n\nAfter";
+    assert_literal_html(src, 1, "<div>\nhello\n</div>\n", "<div>\nhello\n</div>\n");
+}
+
+#[test]
+fn html_comment_draws_literally_inline_and_as_a_block() {
+    let inline = "See <!-- x --> here.";
+    assert_literal_html(inline, 0, inline, "<!-- x -->");
+    assert_literal_html("<!-- x -->", 0, "<!-- x -->", "<!-- x -->");
+
+    let blocks = parse_with("See <!-- https://example.com/hidden --> and https://example.com/shown.", Dialect::default().html_as_text(true));
+    let Block::Para(p) = &blocks[0] else { panic!("{blocks:?}") };
+    let links: Vec<_> = p.links.iter().map(|(_, _, url)| url.as_str()).collect();
+    assert_eq!(links, ["https://example.com/shown"]);
 }
 
 // These fixtures intentionally have only blank-line-separated top-level blocks.
@@ -117,6 +172,32 @@ fn block_keys_fallback_nested_and_selectable() {
     rt.key(rune::KeyEvent { key: rune::Key::Command('c'), mods: cmd });
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.copy_request.as_deref(), Some("Heading\n\nQuoted one\n\nQuoted two\n\nParagraph three"));
+}
+
+#[test]
+fn literal_html_source_keys_do_not_shift_when_parsers_disagree() {
+    fn view(src: &String, _: &mut Cx<String>) -> El {
+        // The caller splits a loose list into two blocks. That extra boundary must not steal
+        // the HTML block's or the later paragraph's durable ID.
+        let keys = [(0, "list"), (src.find("- second").unwrap(), "second-item"),
+            (src.find("<div>").unwrap(), "html"), (src.find("After").unwrap(), "after")];
+        col().w(320.0).child(Markdown::new(src.clone()).html_as_text(true).block_keys(keys).reveal(0.15)
+            .selectable(true).streaming(true).build(&Kit::neutral(true)))
+    }
+    let mut rt = Runtime::new("- first\n\n- second\n\n<div>literal</div>\n\nAfter".to_owned(), view,
+        (320.0, 400.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    assert_eq!(by_key(&rt, "after").text.as_deref(), Some("After"));
+    let html = by_key(&rt, "html").text.unwrap().replace(['\u{2066}', '\u{2069}'], "");
+    assert_eq!(html, "<div>literal</div>\n");
+    assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("second-item")));
+    // Appending a partial block takes the incremental parse path; absolute offsets stay valid.
+    rt.state.push_str(" grows\n\npartial");
+    rt.invalidate();
+    rt.frame(1.0 / 60.0);
+    assert_eq!(by_key(&rt, "after").text.as_deref(), Some("After grows"));
+    assert!(by_key(&rt, "after").revealing, "appended words reveal under the retained key");
+    assert_eq!(by_key(&rt, "b3").text.as_deref(), Some("partial"));
 }
 
 #[test]

@@ -157,7 +157,7 @@ fn html_blocks_draw_as_multiline_paragraphs_and_preserve_code_and_autolinks() {
     assert_eq!(
         lf,
         vec![
-            Block::Para(Inline { text: "<div>\nhello\n</div>".into(), ..Inline::default() }),
+            Block::Para(Inline { text: "<div>\nhello\n</div>\n".into(), ..Inline::default() }),
             Block::Para(Inline { text: "after".into(), ..Inline::default() }),
         ],
     );
@@ -179,7 +179,7 @@ fn html_blocks_draw_as_multiline_paragraphs_and_preserve_code_and_autolinks() {
     assert_eq!(
         blocks("<name>\n\nafter", true),
         vec![
-            Block::Para(Inline { text: "<name>".into(), ..Inline::default() }),
+            Block::Para(Inline { text: "<name>\n".into(), ..Inline::default() }),
             Block::Para(Inline { text: "after".into(), ..Inline::default() }),
         ],
     );
@@ -309,7 +309,7 @@ fn highlights_block_keys_and_copy_source_work_with_html_as_text() {
         Env::new(true, 1.0),
     );
     hl_rt.frame(0.0);
-    assert_eq!(find_by_suffix(&hl_rt, "md/html-blk").text.as_deref().map(unpadded).as_deref(), Some("<div>\nhello\n</div>"));
+    assert_eq!(find_by_suffix(&hl_rt, "md/html-blk").text.as_deref().map(unpadded).as_deref(), Some("<div>\nhello\n</div>\n"));
     let marks = hl_rt.elements().into_iter().filter(|e| e.role == "mark").count();
     assert_eq!(marks, 2, "both inline HTML and HTML block highlights should render");
 
@@ -445,7 +445,7 @@ fn parse_cache_memo_and_streaming_keep_dialects_separate_and_incremental() {
     );
     live.frame(0.0);
     assert_eq!(find_by_suffix(&live, "md/b0").text.as_deref().map(unpadded).as_deref(), Some("Settled <one> block."));
-    assert_eq!(find_by_suffix(&live, "md/b1").text.as_deref().map(unpadded).as_deref(), Some("<div>\nsettled\n</div>"));
+    assert_eq!(find_by_suffix(&live, "md/b1").text.as_deref().map(unpadded).as_deref(), Some("<div>\nsettled\n</div>\n"));
 
     let p0 = PARSES.get();
     let rb0 = REPARSED_BLOCKS.get();
@@ -501,7 +501,7 @@ fn find_and_rendered_support_dialect_without_changing_defaults_and_share_cache()
     assert_eq!(cross_matches, vec![vec![0..20, 22..24]]);
 
     let rendered_html = Rendered::new_with(src, html_dialect);
-    assert_eq!(rendered_html.texts().collect::<Vec<_>>(), ["Replace <name> with it.", "<div>\nhello\n</div>", "after"]);
+    assert_eq!(rendered_html.texts().collect::<Vec<_>>(), ["Replace <name> with it.", "<div>\nhello\n</div>\n", "after"]);
     assert_eq!(rendered_html.find(src, "<name>", Case::Sensitive), name_matches);
 
     // Matches from find_with highlight on a Markdown view with html_as_text(true) and share CACHE.

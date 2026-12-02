@@ -61,7 +61,10 @@ pub(super) fn push_inline_html(b: &mut Builder, t: &str, range: Range<usize>, ha
         let next_ch = if matches!(first, '\r' | '\n') { line_break } else { first };
         ensure_break_after_code(inl, next_ch);
     }
+    let start = inl.1.text.len();
     push_html_text(&mut inl.1.text, &mut inl.3, t, range, line_break);
+    let end = inl.1.text.len();
+    b.literal_html_ranges.push((start, end));
 }
 
 /// Appends raw HTML text `t` to `text` and maps it into `map`, replacing every `\r\n`, `\n` or

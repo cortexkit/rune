@@ -162,7 +162,7 @@ pub(super) fn start(
         Tag::HtmlBlock if dialect.html_as_text => {
             b.drop_active();
             b.flush_inline();
-            b.inline = Some((InlineKind::Para, Inline::default(), Vec::new(), SpanMap::default()));
+            b.inline = Some((InlineKind::Html, Inline::default(), Vec::new(), SpanMap::default()));
         }
         _ => {}
     }

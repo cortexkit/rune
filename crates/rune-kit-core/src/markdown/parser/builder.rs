@@ -90,6 +90,7 @@ pub(super) type OpenTable<'a> = (
 #[derive(Clone, Copy)]
 pub(super) enum InlineKind {
     Para,
+    Html,
     Heading(u8),
     Cell,
 }
@@ -117,6 +118,7 @@ pub(super) struct Builder {
     pub(super) autolink: bool,
     pub(super) image_starts: Vec<usize>,
     pub(super) image_ranges: Vec<(usize, usize)>,
+    pub(super) literal_html_ranges: Vec<(usize, usize)>,
     /// Each open image's source and title, beside `image_starts`.
     pub(super) image_dests: Vec<(String, String)>,
     pub(super) skip_cell: bool,
@@ -143,6 +145,7 @@ impl Builder {
             autolink,
             image_starts: Vec::new(),
             image_ranges: Vec::new(),
+            literal_html_ranges: Vec::new(),
             image_dests: Vec::new(),
             skip_cell: false,
             tail: Tail::None,
@@ -297,7 +300,9 @@ impl Builder {
             for o in open {
                 end_run(&mut inl, o);
             }
-            let trimmed = trimmed_len(&inl);
+            // A literal HTML block owns its final newline, if one was in the source.
+            let html = matches!(kind, InlineKind::Html);
+            let trimmed = if html { inl.text.len() } else { trimmed_len(&inl) };
             let trimmed_u32 = u32::try_from(trimmed).unwrap_or(u32::MAX);
             inl.text.truncate(trimmed);
             map.truncate_out(trimmed);
@@ -317,9 +322,15 @@ impl Builder {
                     (a < b).then_some((a, b))
                 })
                 .collect();
-            if self.autolink {
-                autolink_inline(&mut inl, &images);
+            if self.autolink && !html {
+                if self.literal_html_ranges.is_empty() {
+                    autolink_inline(&mut inl, &images);
+                } else {
+                    self.literal_html_ranges.extend_from_slice(&images);
+                    autolink_inline(&mut inl, &self.literal_html_ranges);
+                }
             }
+            self.literal_html_ranges.clear();
             if !images.is_empty() {
                 map.set_images(&images);
             }
@@ -339,7 +350,7 @@ impl Builder {
             }
             self.push(
                 match kind {
-                    InlineKind::Para | InlineKind::Cell => Block::Para(inl),
+                    InlineKind::Para | InlineKind::Html | InlineKind::Cell => Block::Para(inl),
                     InlineKind::Heading(l) => Block::Heading(l, inl),
                 },
                 BlockMap::Inline(map),
