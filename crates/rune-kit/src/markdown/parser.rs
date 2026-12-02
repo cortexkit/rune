@@ -185,7 +185,7 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
         }
         if matches!(
             &ev,
-            Event::Start(Tag::Paragraph | Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::Table(_))
+            Event::Start(Tag::Paragraph | Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::Table(_) | Tag::HtmlBlock)
         ) && b.code.is_none()
             && let Some((q_idx, stack_len, list_slots_len)) = b.first_merged_quote()
         {
@@ -227,6 +227,13 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
                         b.last_root_para = Some(range);
                     }
                     b.inline = Some((InlineKind::Para, Inline::default(), Vec::new(), SpanMap::default()));
+                }
+                Tag::HtmlBlock => {
+                    b.flush_inline();
+                    if b.stack.len() == 1 {
+                        b.last_root_para = None;
+                    }
+                    b.inline = Some((InlineKind::Html, Inline::default(), Vec::new(), SpanMap::default()));
                 }
                 Tag::Heading { level, .. } => {
                     b.flush_inline();
@@ -347,7 +354,7 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
                 _ => {}
             },
             Event::End(tag) => match tag {
-                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::TableCell => b.flush_inline(),
+                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::TableCell | TagEnd::HtmlBlock => b.flush_inline(),
                 TagEnd::CodeBlock => {
                     if let Some((text, fence, map)) = b.code.take() {
                         b.push_code(text, fence, map, false);
@@ -406,7 +413,7 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
                         let end = b.inline().1.text.len();
                         let (src, title) = b.image_dests.pop().unwrap_or_default();
                         if !b.lift_image(start, end, src, title) {
-                            b.image_ranges.push((start, end));
+                            b.autolink_exclusions.push((start, end));
                         }
                     }
                 }
@@ -445,6 +452,16 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
                     let start = inl.1.text.len();
                     inl.1.text.push_str(t);
                     inl.3.push_text(src, range, t, start);
+                }
+            }
+            Event::Html(_) | Event::InlineHtml(_) => {
+                let inl = b.inline();
+                let start = inl.1.text.len();
+                inl.1.text.push_str(&src[range.clone()]);
+                let end = inl.1.text.len();
+                inl.3.push(range, start..end);
+                if matches!(ev, Event::InlineHtml(_)) && b.autolink {
+                    b.autolink_exclusions.push((start, end));
                 }
             }
             Event::Code(t) => {

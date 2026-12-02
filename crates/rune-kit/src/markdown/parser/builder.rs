@@ -74,6 +74,7 @@ pub(super) type OpenTable<'a> = (
 #[derive(Clone, Copy)]
 pub(super) enum InlineKind {
     Para,
+    Html,
     Heading(u8),
     Cell,
 }
@@ -100,7 +101,7 @@ pub(super) struct Builder {
     pub(super) cuts: Vec<Cut>,
     pub(super) autolink: bool,
     pub(super) image_starts: Vec<usize>,
-    pub(super) image_ranges: Vec<(usize, usize)>,
+    pub(super) autolink_exclusions: Vec<(usize, usize)>,
     /// Each open image's source and title, beside `image_starts`.
     pub(super) image_dests: Vec<(String, String)>,
     pub(super) skip_cell: bool,
@@ -126,7 +127,7 @@ impl Builder {
             cuts: Vec::new(),
             autolink,
             image_starts: Vec::new(),
-            image_ranges: Vec::new(),
+            autolink_exclusions: Vec::new(),
             image_dests: Vec::new(),
             skip_cell: false,
             tail: Tail::None,
@@ -281,7 +282,9 @@ impl Builder {
             for o in open {
                 end_run(&mut inl, o);
             }
-            let trimmed = trimmed_len(&inl);
+            // HTML blocks keep their literal whitespace, including the final line break.
+            let literal = matches!(kind, InlineKind::Html);
+            let trimmed = if literal { inl.text.len() } else { trimmed_len(&inl) };
             inl.text.truncate(trimmed);
             map.truncate_out(trimmed);
             inl.spans.retain_mut(|s| {
@@ -292,10 +295,11 @@ impl Builder {
                 s.1 = s.1.min(trimmed);
                 s.0 < s.1
             });
-            if self.autolink {
-                autolink_inline(&mut inl, &self.image_ranges);
+            if self.autolink && !literal {
+                self.autolink_exclusions.retain(|&(start, _)| start < trimmed);
+                autolink_inline(&mut inl, &self.autolink_exclusions);
             }
-            self.image_ranges.clear();
+            self.autolink_exclusions.clear();
             self.image_starts.clear();
             if let InlineKind::Cell = kind {
                 // Empty cells still hold their column, up to MAX_TABLE_COLUMNS.
@@ -312,7 +316,7 @@ impl Builder {
             }
             self.push(
                 match kind {
-                    InlineKind::Para | InlineKind::Cell => Block::Para(inl),
+                    InlineKind::Para | InlineKind::Html | InlineKind::Cell => Block::Para(inl),
                     InlineKind::Heading(l) => Block::Heading(l, inl),
                 },
                 BlockMap::Inline(map),

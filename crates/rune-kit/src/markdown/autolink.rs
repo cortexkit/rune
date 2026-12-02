@@ -2,9 +2,9 @@
 
 use super::*;
 
-/// Scans `inl.text` outside inline code and existing links for bare GFM autolinks (`https://…`,
-/// `http://…`, `www.…`) and wires them into `inl.links` and `inl.spans`.
-pub(super) fn autolink_inline(inl: &mut Inline, image_ranges: &[(usize, usize)]) {
+/// Finds bare URLs (`https://…`, `http://…`, `www.…`) in `inl.text` and turns them into links,
+/// skipping code, existing links, math, and the supplied ranges.
+pub(super) fn autolink_inline(inl: &mut Inline, excluded_ranges: &[(usize, usize)]) {
     if !inl.text.contains("://") && !inl.text.contains("www.") {
         return;
     }
@@ -13,7 +13,7 @@ pub(super) fn autolink_inline(inl: &mut Inline, image_ranges: &[(usize, usize)])
         .iter()
         .filter(|(_, _, st)| matches!(st, Style::Code | Style::CodePad | Style::Link | Style::Math))
         .map(|&(a, b, _)| (a, b))
-        .chain(image_ranges.iter().copied())
+        .chain(excluded_ranges.iter().copied())
         .collect();
     excluded.sort_unstable_by_key(|&(a, _)| a);
 
