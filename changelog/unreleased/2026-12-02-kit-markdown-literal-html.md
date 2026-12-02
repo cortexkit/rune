@@ -1,0 +1,1 @@
+- **Kit: Markdown draws HTML tags, blocks, and comments as text.** The text still maps to its original source bytes for find and selection.
