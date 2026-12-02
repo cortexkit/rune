@@ -462,7 +462,10 @@ impl<'a> Walk<'a> {
             Event::Html(t) if dialect.html_as_text => {
                 if b.code.is_none() {
                     let inl = b.inline();
+                    let start = inl.1.text.len();
                     push_html_text(src, &mut inl.1.text, &mut inl.3, &t, range, '\n');
+                    let end = inl.1.text.len();
+                    b.literal_html_ranges.push((start, end));
                 }
             }
             Event::FootnoteReference(label) if dialect.footnotes && b.code.is_none() => {
