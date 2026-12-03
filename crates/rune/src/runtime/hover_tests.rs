@@ -278,6 +278,38 @@ fn covering_interactive_sibling_blocks_hover_while_interactive_ancestor_allows_h
 }
 
 #[test]
+fn hover_paint_survives_press_on_an_ancestor() {
+    fn view(pressable: &bool, _: &mut Cx<bool>) -> El {
+        let parent = col().size(100.0, 100.0);
+        let parent = if *pressable { parent.on_press(|_: &mut bool| {}) } else { parent };
+        parent.child(el().key("wash").size(80.0, 40.0).hover(Color::WHITE))
+    }
+
+    for pressable in [false, true] {
+        let mut rt = Runtime::new(pressable, view, (100.0, 100.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let id = rt.tree.nodes.iter().find(|n| n.key.as_deref() == Some("wash")).unwrap().id;
+        let hover = |rt: &Runtime<bool>| rt.scene.store().target(id, P_HOVER).unwrap_or(0.0);
+        rt.pointer_move(20.0, 20.0);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(hover(&rt), 1.0);
+        rt.pointer_down(20.0, 20.0);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.pressing(), pressable, "only the ancestor with a press handler captures");
+        assert_eq!(hover(&rt), 1.0, "press without moving must not retarget hover paint");
+        rt.pointer_up(20.0, 20.0);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(hover(&rt), 1.0, "release without moving must not retarget hover paint");
+
+        rt.pointer_down(20.0, 20.0);
+        rt.pointer_move(20.0, 60.0);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(hover(&rt), 0.0, "leaving the hovered element still clears its hover paint");
+        rt.pointer_up(20.0, 60.0);
+    }
+}
+
+#[test]
 fn hover_passes_below_a_layer_that_asks_for_it_while_the_layer_keeps_its_press() {
     #[derive(Default)]
     struct S {

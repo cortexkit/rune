@@ -1,0 +1,1 @@
+- **Hover paint stays visible when an ancestor captures a press.** If the pointer is still over a hovered element, pressing and releasing no longer fades its hover wash out and back in. This also keeps selectable Markdown table rows highlighted while clicked.
