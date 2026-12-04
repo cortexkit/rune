@@ -237,10 +237,10 @@ enum PlatformPowerWatch {
     Linux(linux::LinuxPowerWatch),
 }
 
-/// Event-loop subsystem owning the platform power and session-lock watcher.
+/// Event-loop subsystem owning the platform power and session watcher.
 ///
-/// Starts lazily when at least one live host registers [`App::on_power`](crate::App::on_power)
-/// and tears down when no live host watches power events or the event loop exits.
+/// On Linux with D-Bus this also watches for session end, even without an
+/// [`App::on_power`](crate::App::on_power) hook.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 pub(crate) struct PowerWatch {
@@ -250,14 +250,16 @@ pub(crate) struct PowerWatch {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl PowerWatch {
-    /// Starts the platform watcher once any live host has `App::on_power`, or tears it down if
-    /// no live host remains that listens for power events.
+    /// Starts the platform watcher while a live host needs power or session-end notifications.
     pub(crate) fn sync(
         &mut self,
         hosts: &[Option<Box<dyn crate::window::AnyHost>>],
         proxy: &winit::event_loop::EventLoopProxy<crate::window::WakeEvent>,
     ) {
-        let needed = hosts.iter().flatten().any(|h| !h.finished() && h.has_power_hook());
+        let needed = hosts.iter().flatten().any(|h| {
+            !h.finished()
+                && (cfg!(all(target_os = "linux", feature = "dbus")) || h.has_power_hook())
+        });
         if !needed {
             self.shutdown();
             return;
@@ -299,7 +301,7 @@ impl PowerWatch {
             let emit: PowerEmit = std::sync::Arc::new(move |event| {
                 wake_proxy.send_event(crate::window::WakeEvent::Power(event)).ok();
             });
-            if let Some(watch) = linux::LinuxPowerWatch::new(emit) {
+            if let Some(watch) = linux::LinuxPowerWatch::new(emit, proxy.clone()) {
                 self.platform = PlatformPowerWatch::Linux(watch);
             }
         }

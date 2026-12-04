@@ -174,6 +174,8 @@ impl Host {
             #[cfg(all(debug_assertions, not(target_os = "android")))]
             WakeEvent::SaveDevState(_) | WakeEvent::SaveDevStateAndExit => {}
             WakeEvent::Reopen | WakeEvent::Turn | WakeEvent::Quit(_) | WakeEvent::QuitRequest | WakeEvent::QuitCleanup | WakeEvent::FileDrop | WakeEvent::LayerPending | WakeEvent::SessionLock | WakeEvent::AppColorScheme | WakeEvent::DisplaysChanged | WakeEvent::Power(_) | WakeEvent::InspectSocket => {}
+            #[cfg(all(target_os = "linux", feature = "dbus"))]
+            WakeEvent::LinuxSessionEnd(_) => {}
         }
     }
 }
