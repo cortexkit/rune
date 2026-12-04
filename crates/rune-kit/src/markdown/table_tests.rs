@@ -133,18 +133,20 @@ fn column_rules_place_height_width_invariance_and_rtl() {
     }
 }
 
+fn has_hover_rect<S>(rt: &Runtime<S>, row_rect: [f32; 4], fill: [f32; 4]) -> bool {
+    rt.instances.iter().any(|i| {
+        i.params[1] == rune::render::KIND_RECT
+            && i.fill.iter().zip(fill).all(|(a, b)| (a - b).abs() < 1e-3)
+            && (i.rect[1] - row_rect[1]).abs() < 1.0
+            && (i.rect[3] - row_rect[3]).abs() < 1.0
+    })
+}
+
 #[test]
 fn row_hover_paints_body_rows_only_and_never_header() {
     let hover = Color { r: 0.15, g: 0.45, b: 0.85, a: 0.5 };
     let want = hover.premul(1.0);
-    let has_hover_rect = |rt: &Runtime<(String, MarkdownStyle, f32, bool)>, row_rect: [f32; 4]| {
-        rt.instances.iter().any(|i| {
-            i.params[1] == rune::render::KIND_RECT
-                && i.fill.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-3)
-                && (i.rect[1] - row_rect[1]).abs() < 1.0
-                && (i.rect[3] - row_rect[3]).abs() < 1.0
-        })
-    };
+    let has_hover_rect = |rt: &Runtime<_>, rect| has_hover_rect(rt, rect, want);
 
     // Outlined table: body rows hover, last row rounds bottom corners inside outline, header never hovers.
     let style = MarkdownStyle::neutral(true).table_row_hover(Some(hover));
@@ -202,6 +204,86 @@ fn row_hover_paints_body_rows_only_and_never_header() {
     rt_card.pointer_move(c_r0[0] + 10.0, c_r0[1] + c_r0[3] * 0.5);
     rt_card.frame(2.0 / 60.0);
     assert!(has_hover_rect(&rt_card, c_r0), "card table body row hovers");
+}
+
+#[test]
+fn row_hover_survives_press_on_selectable_text() {
+    check_row_hover_through_press(true, false);
+}
+
+#[test]
+fn row_hover_survives_press_on_cell_padding() {
+    check_row_hover_through_press(false, false);
+}
+
+#[test]
+fn animated_row_hover_survives_press_on_selectable_text() {
+    check_row_hover_through_press(true, true);
+}
+
+#[test]
+fn animated_row_hover_survives_press_on_cell_padding() {
+    check_row_hover_through_press(false, true);
+}
+
+fn check_row_hover_through_press(on_text: bool, animated: bool) {
+    for ancestor_captures in [false, true] {
+        check_row_hover_with_parent(on_text, animated, ancestor_captures);
+    }
+}
+
+fn check_row_hover_with_parent(on_text: bool, animated: bool, ancestor_captures: bool) {
+    const HOVER: Color = Color { r: 0.15, g: 0.45, b: 0.85, a: 0.5 };
+    const FRAME: f64 = 1.0 / 60.0;
+    let mut style = MarkdownStyle::neutral(true).table_row_hover(Some(HOVER));
+    let fade = rune_motion::Curve::tween(0.1, rune_motion::Easing::LINEAR);
+    style.hover_motion = animated.then_some((fade.into(), fade.into()));
+    let mut rt = Runtime::new(
+        (style, ancestor_captures),
+        |(style, captures), _| {
+            // A focusable reader receives primary presses while the text can still be selected.
+            let reader = col().w(500.0).focusable(*captures);
+            reader.child(Markdown::new(ALIGNED_TABLE).selectable(true).render(style))
+        },
+        (500.0, 400.0),
+        Env::new(true, 1.0),
+    );
+    rt.set_srgb_blend(false);
+    rt.frame(0.0);
+    let row = find_by_suffix(&rt, "/r0").rect;
+    let cell = find_by_suffix(&rt, "/r0/c0").rect;
+    let text = by_text(&rt, "alpha");
+    let text_path = text.path;
+    let text = text.rect;
+    assert!(text[0] > cell[0], "the cell has padding to the left of the text");
+    let x = if on_text { text[0] + text[2] * 0.5 } else { (cell[0] + text[0]) * 0.5 };
+    let y = text[1] + text[3] * 0.5;
+    let want = HOVER.premul(1.0);
+    let has_hover_rect = |rt: &Runtime<_>| has_hover_rect(rt, row, want);
+
+    rt.pointer_move(x, y);
+    for _ in 0..12 { rt.frame(FRAME); }
+    assert!(has_hover_rect(&rt), "the row paints its settled hover wash before pressing");
+    rt.pointer_down(x, y);
+    assert_eq!(rt.pressing(), on_text || ancestor_captures);
+    assert_eq!(rt.text_selection().map(|(path, _)| path), on_text.then_some(text_path.as_str()));
+    for frame in 0..12 {
+        rt.frame(FRAME);
+        assert!(has_hover_rect(&rt), "the row keeps its full hover wash during press, frame {frame}, ancestor_captures={ancestor_captures}");
+    }
+    rt.pointer_up(x, y);
+    for frame in 0..12 {
+        rt.frame(FRAME);
+        assert!(has_hover_rect(&rt), "the row keeps its full hover wash after release, frame {frame}, ancestor_captures={ancestor_captures}");
+    }
+
+    rt.pointer_down(x, y);
+    let outside = row[1] + row[3] + 30.0;
+    rt.pointer_move(x, outside);
+    for _ in 0..12 { rt.frame(FRAME); }
+    assert_eq!(rt.pressing(), on_text || ancestor_captures);
+    assert!(!has_hover_rect(&rt), "the row clears its wash when the pointer leaves during press");
+    rt.pointer_up(x, outside);
 }
 
 #[test]
