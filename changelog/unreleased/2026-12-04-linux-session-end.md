@@ -1,0 +1,1 @@
+- Rune reports Linux shutdown and reboot through logind and GNOME logout on X11 and Wayland as `QuitReason::SessionEnd`. Quit hooks run before the window close hooks, which see `rune::quitting()`. This requires the `dbus` feature (on by default). Rune does not infer a session end from ordinary window closes, or report logout on desktops without a compatible GNOME session manager.

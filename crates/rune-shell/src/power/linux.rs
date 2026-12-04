@@ -1,18 +1,23 @@
-//! Linux system sleep/wake and session-lock watcher over systemd-logind D-Bus
-//! (`org.freedesktop.login1.Manager::PrepareForSleep` and the current session's
-//! `org.freedesktop.login1.Session` `LockedHint` property). Falls back cleanly to a no-op when
-//! the system D-Bus or `org.freedesktop.login1` is unavailable.
+//! Linux power and session-end watcher. logind handles sleep, screen lock and system shutdown;
+//! the desktop session manager handles logout independently of logind.
 
+#[path = "linux/gnome.rs"]
+mod gnome;
+
+use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use rune_dbus::{Connection, MatchRule, ObjectPath, PollSource, SubscriptionId, Value, VarDict, Wakeup, poll_until};
+use rune_dbus::{Connection, MatchRule, Message, ObjectPath, PollSource, SubscriptionId, Value, VarDict, Wakeup, poll_until};
+use winit::event_loop::EventLoopProxy;
 
 use super::{
-    AsyncIdleCache, PowerEmit, linux_mutter_idle_from_ms, linux_screensaver_idle_from_secs,
+    AsyncIdleCache, PowerEmit, PowerEvent, linux_mutter_idle_from_ms, linux_screensaver_idle_from_secs,
     map_logind_prepare_for_sleep, step_logind_locked_hint,
 };
+use crate::quit::linux::SessionEnd;
+use crate::window::WakeEvent;
 
 const LOGIN1_DEST: &str = "org.freedesktop.login1";
 const LOGIN1_PATH: &str = "/org/freedesktop/login1";
@@ -178,7 +183,7 @@ impl StopSignal {
     }
 }
 
-/// Background D-Bus watcher for systemd-logind sleep/wake and session-lock events.
+/// Background D-Bus watchers for system power and session-end events.
 /// Dropping signals the wakeup FD so the worker exits without blocking the UI thread.
 #[doc(hidden)] pub struct LinuxPowerWatch {
     stop: Arc<StopSignal>,
@@ -191,24 +196,42 @@ impl Drop for LinuxPowerWatch {
 }
 
 impl LinuxPowerWatch {
-    #[doc(hidden)] pub fn new(emit: PowerEmit) -> Option<Self> {
+    #[doc(hidden)] pub fn new(emit: PowerEmit, proxy: EventLoopProxy<WakeEvent>) -> Option<Self> {
         let stop = Arc::new(StopSignal::new().ok()?);
         let worker_stop = Arc::clone(&stop);
+        // The session bus can work even if the system has no logind service.
+        let session_proxy = proxy.clone();
+        let session_stop = Arc::clone(&stop);
+        let session = std::thread::Builder::new().name("rune-session-watch".into())
+            .spawn(move || gnome::watch(&session_proxy, &session_stop));
         let spawned = std::thread::Builder::new()
             .name("rune-power-watch".into())
-            .spawn(move || watch(emit, worker_stop));
-        spawned.ok().map(|_| Self { stop })
+            .spawn(move || watch(emit, proxy, worker_stop));
+        (spawned.is_ok() || session.is_ok()).then_some(Self { stop })
     }
 }
 
-fn setup_logind() -> Option<(Connection, SubscriptionId, Option<SubscriptionId>)> {
+#[derive(Debug, PartialEq, Eq)]
+enum ManagerSignal {
+    Power(PowerEvent),
+    Shutdown,
+}
+
+fn manager_signal(message: &Message) -> Option<ManagerSignal> {
+    match message.header.member.as_deref()? {
+        "PrepareForSleep" => Some(ManagerSignal::Power(map_logind_prepare_for_sleep(message.decode_body().ok()?))),
+        "PrepareForShutdown" if message.decode_body::<bool>().ok()? => Some(ManagerSignal::Shutdown),
+        _ => None,
+    }
+}
+
+fn setup_logind() -> Option<(Connection, SubscriptionId, Option<SubscriptionId>, Option<OwnedFd>)> {
     let conn = Connection::system_timeout(RPC_TIMEOUT).ok()?;
-    let sleep_rule = MatchRule::signal()
+    let rule = MatchRule::signal()
         .sender(LOGIN1_DEST)
         .path(LOGIN1_PATH)
-        .interface(LOGIN1_MANAGER_IFACE)
-        .member("PrepareForSleep");
-    let sleep_sub = match conn.subscribe(sleep_rule, RPC_TIMEOUT) {
+        .interface(LOGIN1_MANAGER_IFACE);
+    let manager_sub = match conn.subscribe(rule, RPC_TIMEOUT) {
         Ok(sub) => sub,
         Err(_) => {
             conn.close();
@@ -216,8 +239,7 @@ fn setup_logind() -> Option<(Connection, SubscriptionId, Option<SubscriptionId>)
         }
     };
 
-    // Session lock/unlock tracking is best-effort: containers or headless scopes may lack a
-    // logind session while still receiving system-wide PrepareForSleep signals.
+    // Containers or headless environments may lack a logind session but still receive manager signals.
     let session_path: Option<ObjectPath> = conn
         .call(
             Some(LOGIN1_DEST),
@@ -246,17 +268,27 @@ fn setup_logind() -> Option<(Connection, SubscriptionId, Option<SubscriptionId>)
             .member("PropertiesChanged");
         conn.subscribe(rule, RPC_TIMEOUT).ok()
     });
-    Some((conn, sleep_sub, session_props))
+    // Take the lock after session discovery and after subscribing. Once held, the worker
+    // can deliver a queued shutdown immediately, without waiting on other logind calls.
+    let app = crate::app::app_args::app_id().unwrap_or("Rune");
+    let inhibitor = conn.call(Some(LOGIN1_DEST), LOGIN1_PATH, Some(LOGIN1_MANAGER_IFACE),
+        "Inhibit", &("shutdown", app, "Run quit hooks", "delay"), RPC_TIMEOUT).ok();
+    Some((conn, manager_sub, session_props, inhibitor))
 }
 
-fn watch(emit: PowerEmit, stop: Arc<StopSignal>) {
-    let Some((conn, sleep_sub, session_props)) = setup_logind() else { return };
+fn watch(emit: PowerEmit, proxy: EventLoopProxy<WakeEvent>, stop: Arc<StopSignal>) {
+    let Some((conn, manager_sub, session_props, mut inhibitor)) = setup_logind() else { return };
     let mut last_locked: Option<bool> = None;
 
     while !stop.is_stopped() {
-        while let Some(message) = conn.try_next_signal(sleep_sub) {
-            if let Ok(going_to_sleep) = message.decode_body::<bool>() {
-                emit(map_logind_prepare_for_sleep(going_to_sleep));
+        while let Some(message) = conn.try_next_signal(manager_sub) {
+            match manager_signal(&message) {
+                Some(ManagerSignal::Power(event)) => emit(event),
+                Some(ManagerSignal::Shutdown) => {
+                    // The UI thread keeps the lock alive through the quit and close hooks.
+                    drop(proxy.send_event(WakeEvent::LinuxSessionEnd(SessionEnd::End(inhibitor.take()))));
+                }
+                None => {}
             }
         }
         if let Some(sub) = session_props {
@@ -288,3 +320,7 @@ fn watch(emit: PowerEmit, stop: Arc<StopSignal>) {
     }
     conn.close();
 }
+
+#[cfg(test)]
+#[path = "linux/tests.rs"]
+mod tests;

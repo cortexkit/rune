@@ -573,8 +573,7 @@ impl LinuxNativeViews {
 }
 
 impl PowerWatch {
-    /// Starts the platform watcher once any live host registers `App::on_power`, or tears it down
-    /// when no live host remains that listens for power events.
+    /// Starts the watcher when a live host needs power or session-end notifications.
     #[doc(hidden)] pub fn sync(
         &mut self,
         hosts: &[Option<Box<dyn AnyHost>>],
@@ -588,7 +587,8 @@ impl PowerWatch {
                     if !hosts
                         .iter()
                         .flatten()
-                        .any(|h| !h.finished() && h.has_power_hook())
+                        .any(|h| !h.finished()
+                            && (cfg!(all(target_os = "linux", feature = "dbus")) || h.has_power_hook()))
                     {
                         return;
                     }

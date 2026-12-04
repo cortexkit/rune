@@ -312,6 +312,13 @@ impl ApplicationHandler<WakeEvent> for Windows {
                     this.cleanup(event_loop);
                     return;
                 }
+                #[cfg(all(target_os = "linux", feature = "dbus"))]
+                WakeEvent::LinuxSessionEnd(_) => {
+                    let WakeEvent::LinuxSessionEnd(end) = event else { unreachable!() };
+                    end.dispatch(|ending| this.quit(event_loop, ending, ending));
+                    this.cleanup(event_loop);
+                    return;
+                }
                 WakeEvent::QuitRequest => {
                     #[cfg(target_os = "macos")]
                     begin_turn_work_interval_any(&this.hosts);

@@ -34,6 +34,8 @@ mod nested_tests;
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)] pub mod relaunch;
 #[doc(hidden)] pub mod request;
+#[cfg(all(target_os = "linux", feature = "dbus"))]
+#[doc(hidden)] pub mod linux;
 #[doc(hidden)] pub use request::QuitConsentTx;
 #[cfg(target_os = "windows")]
 mod win32;
@@ -269,7 +271,8 @@ pub fn quit_reason() -> Option<QuitReason> {
 /// Equivalent to `quit_reason() == Some(QuitReason::SessionEnd)`. True during macOS logout,
 /// restart, or shutdown (`App::on_quit_request`, `App::on_quit`, `App::on_close`) and during
 /// Windows `WM_QUERYENDSESSION` / `WM_ENDSESSION` (reset to `false` if Windows cancels the
-/// shutdown via `WM_ENDSESSION` with `wParam == 0`).
+/// shutdown via `WM_ENDSESSION` with `wParam == 0`). On Linux with D-Bus, it is also true
+/// during logind shutdown or GNOME session end.
 pub fn session_ending() -> bool {
     quit_reason() == Some(QuitReason::SessionEnd)
 }

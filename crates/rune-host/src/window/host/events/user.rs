@@ -389,6 +389,8 @@ impl Host {
             WakeEvent::SaveDevState(_) | WakeEvent::SaveDevStateAndExit => {}
             #[cfg(any(feature = "tooling", feature = "hot", all(debug_assertions, feature = "json"), test, feature = "test-hooks"))]
             WakeEvent::InspectSocket => {}
+            #[cfg(all(target_os = "linux", feature = "dbus"))]
+            WakeEvent::LinuxSessionEnd(_) => {}
             WakeEvent::Reopen
             | WakeEvent::Turn
             | WakeEvent::Quit(_)
