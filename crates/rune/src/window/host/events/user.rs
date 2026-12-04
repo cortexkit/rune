@@ -237,6 +237,8 @@ impl Host {
             #[cfg(any(feature = "tooling", feature = "hot", debug_assertions, test))]
             WakeEvent::InspectSocket => {}
             WakeEvent::Reopen | WakeEvent::Turn | WakeEvent::Quit(_) | WakeEvent::QuitRequest | WakeEvent::QuitCleanup | WakeEvent::FileDrop | WakeEvent::LayerPending | WakeEvent::SessionLock | WakeEvent::AppColorScheme | WakeEvent::DisplaysChanged | WakeEvent::Power(_) | WakeEvent::ClipboardChange | WakeEvent::MemoryWarning => {}
+            #[cfg(all(target_os = "linux", feature = "dbus"))]
+            WakeEvent::LinuxSessionEnd(_) => {}
         }
     }
 

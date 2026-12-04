@@ -19,6 +19,8 @@
 use std::sync::Mutex;
 
 pub(crate) mod cleanup;
+#[cfg(all(target_os = "linux", feature = "dbus"))]
+pub(crate) mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
 /// macOS Apple Event four-character codes (`CoreServices/AE/AppleEvents.h` and `AERegistry.h`).
@@ -59,7 +61,7 @@ pub enum QuitReason {
     User,
     /// The operating system is ending the login session, restarting, or shutting down (macOS
     /// logout, restart, or shutdown Apple Event; Windows `WM_QUERYENDSESSION` /
-    /// `WM_ENDSESSION`).
+    /// `WM_ENDSESSION`; Linux logind shutdown or GNOME session end).
     SessionEnd,
     /// The quit source could not be determined (for example an external termination event
     /// carrying an unrecognized quit reason, or a platform exit that supplies no reason).
@@ -132,7 +134,7 @@ pub(crate) enum After {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Event {
     /// Something asks to quit: `Tx::quit` or `Tx::relaunch`, the last window closing, macOS
-    /// terminating, a Windows session query (`ending: false`) or its end (`ending: true`).
+    /// terminating, Windows session messages, or a Linux shutdown or desktop session end.
     Start { ending: bool, after: After, reason: QuitReason },
     /// The loop ran every window's hook.
     HooksRan,
@@ -280,9 +282,9 @@ pub fn quit_reason() -> Option<QuitReason> {
 /// Whether the operating system is ending the user's session, restarting, or shutting down.
 ///
 /// Equivalent to `quit_reason() == Some(QuitReason::SessionEnd)`. True during macOS logout,
-/// restart, or shutdown (`App::on_quit_request`, `App::on_quit`, `App::on_close`) and during
-/// Windows `WM_QUERYENDSESSION` / `WM_ENDSESSION` (reset to `false` if Windows cancels the
-/// shutdown via `WM_ENDSESSION` with `wParam == 0`).
+/// restart, or shutdown (`App::on_quit_request`, `App::on_quit`, `App::on_close`), Windows
+/// `WM_QUERYENDSESSION` / `WM_ENDSESSION` (reset to `false` on cancellation), and, on Linux
+/// with `dbus`, logind shutdown or GNOME session end.
 pub fn session_ending() -> bool {
     quit_reason() == Some(QuitReason::SessionEnd)
 }
