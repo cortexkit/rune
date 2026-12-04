@@ -47,6 +47,8 @@ pub(crate) enum WakeEvent {
     /// with `true` the session ends now and the windows close.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     Quit(bool),
+    #[cfg(all(target_os = "linux", feature = "dbus"))]
+    LinuxSessionEnd(crate::quit::linux::SessionEnd),
     /// macOS `applicationShouldTerminate:` deferred to `App::on_quit_request` hooks.
     #[cfg(not(target_arch = "wasm32"))]
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

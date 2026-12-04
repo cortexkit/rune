@@ -18,6 +18,8 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
 
+#[cfg(all(target_os = "linux", feature = "dbus"))]
+pub(crate) mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(not(target_arch = "wasm32"))]
@@ -43,7 +45,7 @@ pub enum QuitReason {
     User,
     /// The operating system is ending the login session, restarting, or shutting down (macOS
     /// logout, restart, or shutdown Apple Event; Windows `WM_QUERYENDSESSION` /
-    /// `WM_ENDSESSION`).
+    /// `WM_ENDSESSION`; Linux logind shutdown or GNOME session end).
     SessionEnd,
     /// The quit source could not be determined (for example an external termination event
     /// carrying an unrecognized quit reason, or a platform exit that supplies no reason).
@@ -204,7 +206,7 @@ pub(crate) enum After {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Event {
     /// Something asks to quit: `Tx::quit` or `Tx::relaunch`, the last window closing, macOS
-    /// terminating, a Windows session query (`ending: false`) or its end (`ending: true`).
+    /// terminating, Windows session messages, or a Linux shutdown or desktop session end.
     Start { ending: bool, after: After, reason: QuitReason },
     /// The loop ran every window's hook.
     HooksRan,

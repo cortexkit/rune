@@ -266,3 +266,46 @@ fn scoped_quit_reports_request_and_quitting_and_restores_on_drop_or_panic() {
     assert_eq!(quit_reason(), None);
     assert!(!session_ending());
 }
+
+#[cfg(all(target_os = "linux", feature = "dbus"))]
+#[test]
+fn linux_shutdown_keeps_the_delay_fd_through_quit_and_close() {
+    use std::io::{ErrorKind, Read};
+    use std::os::unix::net::UnixStream;
+
+    let (held, mut peer) = UnixStream::pair().unwrap();
+    peer.set_nonblocking(true).unwrap();
+    linux::SessionEnd::End(Some(held.into())).dispatch(|ending| {
+        let (s, effects) = step(State::Running, Event::Start {
+            ending, after: After::Exit, reason: QuitReason::SessionEnd,
+        });
+        assert_eq!(s.reason(), Some(QuitReason::SessionEnd));
+        assert_eq!(effects, [Effect::RunHooks, Effect::CloseAndExit]);
+        assert_eq!(peer.read(&mut [0]).unwrap_err().kind(), ErrorKind::WouldBlock);
+    });
+    assert_eq!(peer.read(&mut [0]).unwrap(), 0);
+}
+
+#[cfg(all(target_os = "linux", feature = "dbus"))]
+#[test]
+fn linux_gnome_logout_acknowledges_after_hooks_and_stop_does_not_repeat_them() {
+    let (ack, done) = async_channel::bounded(1);
+    let mut state = State::Running;
+    let start = |ending| Event::Start { ending, after: After::Exit, reason: QuitReason::SessionEnd };
+    linux::SessionEnd::Prepare(ack).dispatch(|ending| {
+        let (s, effects) = step(state, start(ending));
+        assert_eq!(effects, [Effect::RunHooks]);
+        assert_eq!(s.reason(), Some(QuitReason::SessionEnd));
+        assert_eq!(done.try_recv(), Err(async_channel::TryRecvError::Empty));
+        (state, _) = step(s, Event::HooksRan);
+    });
+    assert_eq!(done.try_recv(), Ok(()));
+
+    linux::SessionEnd::End(None).dispatch(|ending| {
+        let (s, effects) = step(state, start(ending));
+        assert_eq!(effects, [Effect::CloseAndExit]);
+        assert_eq!(s.reason(), Some(QuitReason::SessionEnd));
+        (state, _) = step(s, Event::WindowsClosed);
+    });
+    assert_eq!(step(state, start(true)), (State::Closed { reason: QuitReason::SessionEnd }, vec![]));
+}

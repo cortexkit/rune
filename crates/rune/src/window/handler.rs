@@ -126,6 +126,13 @@ impl ApplicationHandler<WakeEvent> for Windows {
                     this.cleanup(event_loop);
                     return;
                 }
+                #[cfg(all(target_os = "linux", feature = "dbus"))]
+                WakeEvent::LinuxSessionEnd(_) => {
+                    let WakeEvent::LinuxSessionEnd(end) = event else { unreachable!() };
+                    end.dispatch(|ending| this.quit(event_loop, ending, ending));
+                    this.cleanup(event_loop);
+                    return;
+                }
                 WakeEvent::QuitRequest => { this.quit_request(event_loop); this.cleanup(event_loop); return; }
                 WakeEvent::Turn => { #[cfg(not(target_arch = "wasm32"))] this.turn(event_loop); return; }
                 WakeEvent::FileDrop => return,
