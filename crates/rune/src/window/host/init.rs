@@ -531,6 +531,8 @@ impl Host {
             wide_color,
             vsync,
             applied_theme: None,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            _activation_route: crate::window::activation::Route::register(&native_handle),
             native_handle,
             hooks,
             frame_reports,

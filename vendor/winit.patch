@@ -8026,3 +8026,130 @@ index 705976d64..467a8d399 100644
  }
  
  #[derive(Debug, Copy, Clone)]
+diff --git a/src/platform/x11.rs b/src/platform/x11.rs
+index 3e301d82b..eedaf70a0 100644
+--- a/src/platform/x11.rs
++++ b/src/platform/x11.rs
+@@ -138,6 +138,10 @@ impl<T> EventLoopBuilderExtX11 for EventLoopBuilder<T> {
+ 
+ /// Additional methods on [`Window`] that are specific to X11.
+ pub trait WindowExtX11 {
++    /// X server time of the last key, button, or touch input received by this app on the
++    /// connection. Returns `Some(0)` before input arrives, or `None` off X11.
++    fn last_input_timestamp(&self) -> Option<u32>;
++
+     /// Rune: returns and clears whether an EWMH/GTK window-manager property (`_NET_WM_STATE`,
+     /// `_NET_WM_ALLOWED_ACTIONS`, `_GTK_EDGE_CONSTRAINTS`, or `_NET_FRAME_EXTENTS`) changed on
+     /// this window since the last call. Always `false` on Wayland.
+@@ -151,6 +155,16 @@ pub trait WindowExtX11 {
+ }
+ 
+ impl WindowExtX11 for Window {
++    #[inline]
++    fn last_input_timestamp(&self) -> Option<u32> {
++        match &self.window {
++            #[cfg(x11_platform)]
++            crate::platform_impl::Window::X(window) => Some(window.last_input_timestamp()),
++            #[cfg(wayland_platform)]
++            crate::platform_impl::Window::Wayland(_) => None,
++        }
++    }
++
+     #[inline]
+     fn take_wm_state_changed(&self) -> bool {
+         #[allow(clippy::single_match)]
+diff --git a/src/platform_impl/linux/x11/event_processor.rs b/src/platform_impl/linux/x11/event_processor.rs
+index f0608830e..1c85dc53b 100644
+--- a/src/platform_impl/linux/x11/event_processor.rs
++++ b/src/platform_impl/linux/x11/event_processor.rs
+@@ -983,6 +983,9 @@ impl EventProcessor {
+             Some(window) => window,
+             None => return,
+         };
++        if xev.send_event == 0 {
++            wt.xconn.record_input_timestamp(xev.time as xproto::Timestamp);
++        }
+ 
+         let window_id = mkwid(window);
+         let device_id = mkdid(util::VIRTUAL_CORE_KEYBOARD);
+@@ -1136,6 +1139,7 @@ impl EventProcessor {
+         if (event.flags & xinput2::XIPointerEmulated) != 0 {
+             return;
+         }
++        wt.xconn.record_input_timestamp(event.time as xproto::Timestamp);
+ 
+         let event = match event.detail as u32 {
+             xlib::Button1 => {
+@@ -1446,6 +1450,7 @@ impl EventProcessor {
+ 
+         let window = xev.event as xproto::Window;
+         if self.window_exists(window) {
++            wt.xconn.record_input_timestamp(xev.time as xproto::Timestamp);
+             let window_id = mkwid(window);
+             let id = xev.detail as u64;
+             let location = PhysicalPosition::new(xev.event_x, xev.event_y);
+diff --git a/src/platform_impl/linux/x11/window.rs b/src/platform_impl/linux/x11/window.rs
+index a4b6b9808..cd63e127c 100644
+--- a/src/platform_impl/linux/x11/window.rs
++++ b/src/platform_impl/linux/x11/window.rs
+@@ -1008,6 +1008,10 @@ impl UnownedWindow {
+         }
+     }
+ 
++    pub fn last_input_timestamp(&self) -> u32 {
++        self.xconn.input_timestamp()
++    }
++
+     // Called by EventProcessor when a VisibilityNotify event is received
+     pub(crate) fn visibility_notify(&self) {
+         let mut shared_state = self.shared_state_lock();
+diff --git a/src/platform_impl/linux/x11/xdisplay.rs b/src/platform_impl/linux/x11/xdisplay.rs
+index 0866c2ab3..6b0141145 100644
+--- a/src/platform_impl/linux/x11/xdisplay.rs
++++ b/src/platform_impl/linux/x11/xdisplay.rs
+@@ -43,6 +43,7 @@ pub struct XConnection {
+ 
+     /// The last timestamp received by this connection.
+     timestamp: AtomicU32,
++    input_timestamp: AtomicU32,
+ 
+     /// List of monitor handles.
+     pub monitor_handles: Mutex<Option<Vec<MonitorHandle>>>,
+@@ -153,6 +154,7 @@ impl XConnection {
+             atoms: Box::new(atoms),
+             default_screen,
+             timestamp: AtomicU32::new(0),
++            input_timestamp: AtomicU32::new(0),
+             latest_error: Mutex::new(None),
+             monitor_handles: Mutex::new(None),
+             database: RwLock::new(database),
+@@ -255,6 +257,29 @@ impl XConnection {
+         self.timestamp.load(Ordering::Relaxed)
+     }
+ 
++    pub fn input_timestamp(&self) -> u32 {
++        self.input_timestamp.load(Ordering::Relaxed)
++    }
++
++    pub fn record_input_timestamp(&self, timestamp: u32) {
++        // X server time wraps; zero is reserved for CurrentTime, not an observed input event.
++        if timestamp == 0 {
++            return;
++        }
++        let mut last = self.input_timestamp();
++        while last == 0 || (timestamp.wrapping_sub(last) as i32) > 0 {
++            match self.input_timestamp.compare_exchange_weak(
++                last,
++                timestamp,
++                Ordering::Relaxed,
++                Ordering::Relaxed,
++            ) {
++                Ok(_) => return,
++                Err(current) => last = current,
++            }
++        }
++    }
++
+     /// Set the last witnessed timestamp.
+     #[inline]
+     pub fn set_timestamp(&self, timestamp: u32) {
