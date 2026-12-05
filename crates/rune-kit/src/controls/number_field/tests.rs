@@ -401,7 +401,8 @@ fn boxed_number_field_neighbor_chrome_unchanged() {
     assert_eq!(find(&rt, "nf-rest").fill, k.c.bg_base);
     assert_eq!(find(&rt, "nf-hover").fill, rune::theme::with_blend(false, || crate::over(k.c.hover, k.c.bg_base)));
     assert!(has_outline(&rt, "nf-focus", k.c.border_focus), "boxed Focus draws border_focus outline");
-    assert!(has_outline(&rt, "nf-live-focus", k.c.border_focus), "boxed live focus draws border_focus outline");
+    assert!(find_path(&rt, "nf-live-focus/value/input").focused);
+    assert!(!has_outline(&rt, "nf-live-focus", k.c.border_focus), "model-driven focus draws no keyboard outline");
     assert!(has_outline(&rt, "nf-invalid", k.c.danger.fg), "boxed Invalid draws danger.fg outline");
     assert!(has_outline(&rt, "nf-draft-invalid", k.c.danger.fg), "boxed draft invalid draws danger.fg outline");
     assert!(!has_outline(&rt, "nf-disabled", k.c.danger.fg), "boxed Disabled drops invalid outline");
@@ -419,7 +420,7 @@ fn boxed_number_field_neighbor_chrome_unchanged() {
     assert!(!has_outline(&rt, "nf-rest", highlight));
     assert!(!has_outline(&rt, "nf-hover", highlight));
     assert!(has_outline(&rt, "nf-focus", highlight), "boxed forced-colors Focus draws highlight outline");
-    assert!(has_outline(&rt, "nf-live-focus", highlight), "boxed forced-colors live focus draws highlight outline");
+    assert!(!has_outline(&rt, "nf-live-focus", highlight), "boxed model-driven focus draws no outline in forced colors");
     assert_eq!(find(&rt, "nf-invalid").border_color, Some(k.c.text_base));
     assert!(!has_outline(&rt, "nf-invalid", highlight));
     assert_eq!(find(&rt, "nf-draft-invalid").border_color, Some(k.c.text_base));

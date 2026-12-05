@@ -16,51 +16,56 @@ pub(crate) fn kit_rich_style(k: &Kit) -> RichStyle {
     }
 }
 
-/// Shared shell painting (text-input.css:5-75, textarea.css): the base fill, input elevation,
-/// hover overlay, a 1 point focus or invalid ring just inside the box in place of the shadow
-/// (or the kit's own radius and ring, `Kit::metrics.field`), disabled dimming.
-pub(crate) fn shell(k: &Kit, e: El, state: State, invalid: bool, focused: bool) -> El {
+/// Paints the field's fill, elevation, hover overlay and focus or invalid outline.
+fn shell(k: &Kit, e: El, state: State, invalid: bool) -> El {
     let c = &k.c;
     let m = k.field_metrics();
-    let hover = state == State::Hover && !invalid && !focused;
-    let e = k.hover_surface(
+    let mut e = k.hover_surface(
         e.radius(m.radius).token_motion(k.motion.control),
         c.bg_base,
         c.hover,
-        hover,
-        state == State::Rest && !invalid && !focused,
+        state == State::Hover && !invalid,
+        state == State::Rest && !invalid,
     );
     if state == State::Disabled {
         return k.disabled_dim(k.elevate(e, k.elevation.input()), true);
     }
-    if let Some(highlight) = k.forced {
-        let e = if invalid { e.border(2.0, c.text_base).border_dash(4.0, 3.0) } else { e.border(1.0, c.text_base) };
-        return if focused || state == State::Focus { e.outline(2.0, 2.0, highlight) } else { e };
-    }
-    if invalid {
-        e.outline(m.focus_width, m.focus_offset, c.danger.fg)
-    } else if focused || state == State::Focus {
-        e.outline(m.focus_width, m.focus_offset, c.border_focus)
+    let (width, offset, color) = if let Some(highlight) = k.forced {
+        let border = e.border(if invalid { 2.0 } else { 1.0 }, c.text_base);
+        e = if invalid { border.border_dash(4.0, 3.0) } else { border };
+        (2.0, 2.0, highlight)
     } else {
-        k.elevate(e, k.elevation.input())
+        if invalid {
+            return e.outline(m.focus_width, m.focus_offset, c.danger.fg);
+        }
+        if state != State::Focus {
+            e = k.elevate(e, k.elevation.input());
+        }
+        (m.focus_width, m.focus_offset, c.border_focus)
+    };
+    if state == State::Focus {
+        e.outline(width, offset, color)
+    } else {
+        // A pointer press places the caret without replacing the field's usual chrome.
+        e.focus_visible_within_ring(width, offset, color)
+            .focus_visible_within_flat()
     }
 }
 
-/// Shared field chrome for `TextInput` and `TextArea`: a plain field draws only a forced-colors
-/// focus outline (honouring both live focus and `State::Focus`) plus disabled dimming, while a
-/// boxed field delegates to [`shell`].
-pub(crate) fn field_shell(k: &Kit, e: El, plain: bool, state: State, invalid: bool, focused: bool) -> El {
+/// A boxed field uses the runtime's keyboard focus. A plain field has only disabled dimming
+/// and, in forced colors, an outline for live focus or `State::Focus`.
+pub(crate) fn field_shell(k: &Kit, e: El, plain: bool, state: State, invalid: bool, plain_focused: bool) -> El {
     let disabled = state == State::Disabled;
     if plain {
         // A contrast theme shows the ring a plain field (a palette's search) otherwise leaves
         // off: its look is a fill the theme doesn't keep apart (`search-list.css`).
         let e = match k.forced {
-            Some(highlight) if (focused || state == State::Focus) && !disabled => e.outline(2.0, 2.0, highlight),
+            Some(highlight) if (plain_focused || state == State::Focus) && !disabled => e.outline(2.0, 2.0, highlight),
             _ => e,
         };
         return k.disabled_dim(e, disabled);
     }
-    shell(k, e, state, invalid && !disabled, focused && !disabled)
+    shell(k, e, state, invalid && !disabled)
 }
 
 /// Shared inner `text_input` setup for `TextInput`, `TextArea` and `TextField`.

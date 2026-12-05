@@ -282,7 +282,7 @@ impl DateTimeField {
         self.legacy_close = Some(Box::new(move |btn_key| {
             Rc::new(move |s, tx| {
                 f_close(state_any::<S>(s)).close_picker();
-                tx.focus(btn_key.clone(), true);
+                tx.focus(btn_key.clone(), tx.by_keys());
             })
         }));
         self
@@ -557,7 +557,7 @@ impl DateTimeField {
                         let st = lens(s);
                         if st.is_picker_open() {
                             st.close_picker();
-                            tx.focus(bk.clone(), true);
+                            tx.focus(bk.clone(), tx.by_keys());
                         } else {
                             let anchor = st.popover.open(st.date(), today, min_date, max_date);
                             tx.focus(day_key(&cal, anchor), true);
@@ -586,7 +586,7 @@ impl DateTimeField {
             let (lens, bk) = (Rc::clone(&w.lens), picker_btn_key.clone());
             TxHandler::from_erased(move |s, tx| {
                 lens(s).close_picker();
-                tx.focus(bk.clone(), true);
+                tx.focus(bk.clone(), tx.by_keys());
             })
         });
         let on_close_any = wire.as_ref().and_then(|_| self.legacy_close.map(|m| m(picker_btn_key.clone())));
@@ -614,14 +614,14 @@ impl DateTimeField {
                             }
                             let next = st.value();
                             st.close_picker();
-                            tx.focus(bk_s.clone(), true);
+                            tx.focus(bk_s.clone(), tx.by_keys());
                             if next != prev && let Some(cb) = &on_change { cb(s.reborrow(), next, tx); }
                             if let Some(cb) = &on_commit { cb(s, next, tx); }
                         });
                     let (lens_e, bk_e) = (Rc::clone(&w.lens), picker_btn_key.clone());
                     let on_escape = TxHandler::from_erased(move |s, tx| {
                         lens_e(s).close_picker();
-                        tx.focus(bk_e.clone(), true);
+                            tx.focus(bk_e.clone(), tx.by_keys());
                     });
                     DatePicker::with_erased(
                         picker_state,
