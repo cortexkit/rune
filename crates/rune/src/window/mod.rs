@@ -43,6 +43,7 @@ use crate::tooling::Chrome;
 use crate::windows::WindowSpec;
 use crate::windows::{AnyWindowSpec, Display};
 
+pub(crate) mod activation;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod app_drag;
 #[cfg(not(target_arch = "wasm32"))]
@@ -111,6 +112,7 @@ pub(crate) fn warm_gpu_cache() -> Result<(), String> {
     win32::handover::warm_gpu_cache()
 }
 
+pub use activation::WindowActivation;
 pub use backdrop::WindowBackdrop;
 pub use color_scheme::ColorScheme;
 #[cfg(target_os = "macos")]
