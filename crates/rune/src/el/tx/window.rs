@@ -63,6 +63,14 @@ impl Tx {
         handle
     }
 
+    /// Immediately restores and activates an open window in this app by its
+    /// [`WindowSpec`](crate::WindowSpec) or [`SharedWindowSpec`](crate::SharedWindowSpec) key.
+    /// Call inside the handler of a real input event, or the window system may refuse activation.
+    /// An unknown key does nothing. See [`crate::WindowHandle::raise_and_focus`] for platform support.
+    pub fn raise_and_focus(&mut self, key: &str) -> crate::WindowActivation {
+        crate::window::activation::raise_by_key(key)
+    }
+
     /// Close the window after this handler (`App::on_close` runs; bypasses
     /// `App::on_close_request` so an approved close completes without re-asking).
     pub fn close_window(&mut self) {

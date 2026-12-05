@@ -138,6 +138,10 @@ impl<T> EventLoopBuilderExtX11 for EventLoopBuilder<T> {
 
 /// Additional methods on [`Window`] that are specific to X11.
 pub trait WindowExtX11 {
+    /// X server time of the last key, button, or touch input received by this app on the
+    /// connection. Returns `Some(0)` before input arrives, or `None` off X11.
+    fn last_input_timestamp(&self) -> Option<u32>;
+
     /// Rune: returns and clears whether an EWMH/GTK window-manager property (`_NET_WM_STATE`,
     /// `_NET_WM_ALLOWED_ACTIONS`, `_GTK_EDGE_CONSTRAINTS`, or `_NET_FRAME_EXTENTS`) changed on
     /// this window since the last call. Always `false` on Wayland.
@@ -145,6 +149,16 @@ pub trait WindowExtX11 {
 }
 
 impl WindowExtX11 for Window {
+    #[inline]
+    fn last_input_timestamp(&self) -> Option<u32> {
+        match &self.window {
+            #[cfg(x11_platform)]
+            crate::platform_impl::Window::X(window) => Some(window.last_input_timestamp()),
+            #[cfg(wayland_platform)]
+            crate::platform_impl::Window::Wayland(_) => None,
+        }
+    }
+
     #[inline]
     fn take_wm_state_changed(&self) -> bool {
         #[allow(clippy::single_match)]

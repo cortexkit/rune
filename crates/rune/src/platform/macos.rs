@@ -298,6 +298,34 @@ pub(crate) fn raise_without_focus(window: &winit::window::Window) -> bool {
     true
 }
 
+pub(crate) fn raise_and_focus(window: &winit::window::Window) -> crate::WindowActivation {
+    use crate::WindowActivation;
+
+    let Some(w) = ns_window(window) else { return WindowActivation::Unavailable };
+    let Some(mtm) = MainThreadMarker::new() else { return WindowActivation::Denied };
+    let minimized = w.isMiniaturized();
+    if !w.isVisible() && !minimized { return WindowActivation::Unavailable; }
+    if !w.canBecomeKeyWindow() { return WindowActivation::Denied; }
+
+    let app = NSApplication::sharedApplication(mtm);
+    let was_active = app.isActive();
+    if minimized { w.deminiaturize(None); }
+    if !was_active {
+        // A user action may originate from a window that was shown without activating the app.
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+    }
+    // Unlike winit's focus call, AppKit can order the window in while it is still restoring.
+    w.makeKeyAndOrderFront(None);
+    if app.isActive() && w.isKeyWindow() {
+        WindowActivation::Activated
+    } else if minimized || !was_active {
+        WindowActivation::Requested
+    } else {
+        WindowActivation::Denied
+    }
+}
+
 /// An overlay's non-activating panel. winit's content view (with the Metal layer wgpu draws
 /// into) moves into it, so clicks reach Rune through winit while the app never activates and
 /// the panel only becomes key on request. winit's own window stays hidden and gets its view back on drop.

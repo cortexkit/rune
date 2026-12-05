@@ -148,3 +148,16 @@ fn remove_message_rejects_empty_and_embedded_nul_tokens() {
     assert_eq!(remove_message_bytes("demo\0_TIME123"), None);
     assert_eq!(remove_message_chunks("demo\0_TIME123"), None);
 }
+
+#[cfg(x11)]
+#[test]
+fn input_activation_event_identifies_the_target_and_user_time() {
+    use x11rb::protocol::xproto::CLIENT_MESSAGE_EVENT;
+
+    let event = super::input_activation_event(0x4321, 0x88, 0xabcd_1234);
+    assert_eq!(event.response_type, CLIENT_MESSAGE_EVENT);
+    assert_eq!(event.format, 32);
+    assert_eq!(event.window, 0x4321);
+    assert_eq!(event.type_, 0x88);
+    assert_eq!(event.data.as_data32(), [1, 0xabcd_1234, 0, 0, 0]);
+}

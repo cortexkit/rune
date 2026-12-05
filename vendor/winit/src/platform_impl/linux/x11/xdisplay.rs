@@ -42,6 +42,7 @@ pub struct XConnection {
 
     /// The last timestamp received by this connection.
     timestamp: AtomicU32,
+    input_timestamp: AtomicU32,
 
     /// List of monitor handles.
     pub monitor_handles: Mutex<Option<Vec<MonitorHandle>>>,
@@ -133,6 +134,7 @@ impl XConnection {
             atoms: Box::new(atoms),
             default_screen,
             timestamp: AtomicU32::new(0),
+            input_timestamp: AtomicU32::new(0),
             latest_error: Mutex::new(None),
             monitor_handles: Mutex::new(None),
             database: RwLock::new(database),
@@ -226,6 +228,29 @@ impl XConnection {
     #[inline]
     pub fn timestamp(&self) -> u32 {
         self.timestamp.load(Ordering::Relaxed)
+    }
+
+    pub fn input_timestamp(&self) -> u32 {
+        self.input_timestamp.load(Ordering::Relaxed)
+    }
+
+    pub fn record_input_timestamp(&self, timestamp: u32) {
+        // X server time wraps; zero is reserved for CurrentTime, not an observed input event.
+        if timestamp == 0 {
+            return;
+        }
+        let mut last = self.input_timestamp();
+        while last == 0 || (timestamp.wrapping_sub(last) as i32) > 0 {
+            match self.input_timestamp.compare_exchange_weak(
+                last,
+                timestamp,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return,
+                Err(current) => last = current,
+            }
+        }
     }
 
     /// Set the last witnessed timestamp.

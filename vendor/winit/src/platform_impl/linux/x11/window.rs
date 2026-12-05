@@ -842,6 +842,10 @@ impl UnownedWindow {
         self.wm_state_changed.swap(false, Ordering::AcqRel)
     }
 
+    pub fn last_input_timestamp(&self) -> u32 {
+        self.xconn.input_timestamp()
+    }
+
     // Called by EventProcessor when a VisibilityNotify event is received
     pub(crate) fn visibility_notify(&self) {
         let mut shared_state = self.shared_state_lock();

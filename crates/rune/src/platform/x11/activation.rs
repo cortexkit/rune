@@ -5,6 +5,7 @@
 //! This module parses the token's `_TIME` timestamp and builds the EWMH `_NET_ACTIVE_WINDOW` and
 //! Startup Notification `remove: ID=` payloads in platform-independent helpers (tested on every
 //! host), then delivers both on the shared X11 connection (`platform::x11::query`).
+//! An in-app input handler instead uses the last X11 input timestamp from winit.
 
 /// EWMH `_NET_ACTIVE_WINDOW` `data.l[0]` source indication: `1` = normal application
 /// (`0` = none/legacy client, `2` = pager / direct user action).
@@ -45,6 +46,45 @@ pub(crate) fn parse_startup_timestamp(token: &str) -> Option<u32> {
 pub(crate) fn active_window_data(token: &str) -> [u32; 5] {
     let timestamp = parse_startup_timestamp(token).unwrap_or(0);
     [ACTIVE_WINDOW_SOURCE_APPLICATION, timestamp, 0, 0, 0]
+}
+
+#[cfg(x11)]
+fn input_activation_event(window: u32, atom: u32, timestamp: u32) -> x11rb::protocol::xproto::ClientMessageEvent {
+    // Source 1 means a normal application, not a pager. No requesting window ID is supplied.
+    x11rb::protocol::xproto::ClientMessageEvent::new(32, window, atom, [ACTIVE_WINDOW_SOURCE_APPLICATION, timestamp, 0, 0, 0])
+}
+
+#[cfg(x11)]
+pub(crate) fn raise_and_focus(window: &winit::window::Window) -> crate::WindowActivation {
+    use crate::WindowActivation;
+    use winit::platform::x11::WindowExtX11;
+    use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt as _, EventMask, StackMode};
+
+    let Some((xwindow, screen_index)) = super::window_ids(window) else { return WindowActivation::Unavailable };
+    if window.is_visible() != Some(true) { return WindowActivation::Unavailable; }
+    let Some(timestamp) = window.last_input_timestamp() else { return WindowActivation::Unsupported };
+    let minimized = window.is_minimized() == Some(true);
+    let sent = super::query::with_connection(|q| {
+        super::query::classify_reply((|| {
+            let Some(screen) = q.screen_info(screen_index) else { return Ok(None) };
+            let conn = &q.connection;
+            let atom = conn.intern_atom(false, b"_NET_ACTIVE_WINDOW")?.reply()?.atom;
+            // The window manager restores a minimized window on activation; mapping it behind
+            // the manager's back can leave its iconified state out of sync.
+            if !minimized {
+                conn.map_window(xwindow)?.ignore_error();
+                conn.configure_window(xwindow, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE))?.ignore_error();
+            }
+            conn.send_event(
+                false,
+                screen.root,
+                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                input_activation_event(xwindow, atom, timestamp),
+            )?.check()?;
+            Ok(Some(()))
+        })())
+    });
+    if sent.is_some() { WindowActivation::Requested } else { WindowActivation::Denied }
 }
 
 /// Formats the NUL-terminated UTF-8 payload for a Startup Notification `remove: ID=<escaped>`

@@ -958,6 +958,9 @@ impl EventProcessor {
             Some(window) => window,
             None => return,
         };
+        if xev.send_event == 0 {
+            wt.xconn.record_input_timestamp(xev.time as xproto::Timestamp);
+        }
 
         let window_id = mkwid(window);
         let device_id = mkdid(util::VIRTUAL_CORE_KEYBOARD);
@@ -1111,6 +1114,7 @@ impl EventProcessor {
         if (event.flags & xinput2::XIPointerEmulated) != 0 {
             return;
         }
+        wt.xconn.record_input_timestamp(event.time as xproto::Timestamp);
 
         let event = match event.detail as u32 {
             xlib::Button1 => {
@@ -1421,6 +1425,7 @@ impl EventProcessor {
 
         let window = xev.event as xproto::Window;
         if self.window_exists(window) {
+            wt.xconn.record_input_timestamp(xev.time as xproto::Timestamp);
             let window_id = mkwid(window);
             let id = xev.detail as u64;
             let location = PhysicalPosition::new(xev.event_x, xev.event_y);

@@ -399,6 +399,16 @@ impl WindowHandle {
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         { false }
     }
+    /// Brings this open window to the front, restores it if minimized, and gives it keyboard focus.
+    /// Unlike [`Self::raise`], this moves keyboard focus away from the previous window.
+    ///
+    /// Call on the UI thread in response to real input in one of the app's windows; otherwise the
+    /// window system may refuse activation. Does not open a closed window or show a hidden one.
+    /// On X11 the window manager decides asynchronously. Wayland returns
+    /// [`WindowActivation::Unsupported`]; see [`Self::activate`] for token-based activation.
+    pub fn raise_and_focus(&self) -> WindowActivation {
+        activation::raise(self)
+    }
     pub fn set_always_on_top(&self, on: bool) {
         #[cfg(not(target_arch = "wasm32"))]
         self.send(move |slot| WakeEvent::Level(slot, on));
