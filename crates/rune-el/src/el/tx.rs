@@ -68,6 +68,8 @@ pub use test_support::{FocusKind, FocusRequest, KeyedWakeKind, KeyedWakeRequest,
 #[doc(hidden)]
 pub use window::SharedWindowOpen;
 pub use window::Shell;
+pub use window::WindowActivation;
+#[doc(hidden)] pub use window::register_window_activation;
 
 
 

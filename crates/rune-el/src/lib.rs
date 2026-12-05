@@ -347,6 +347,7 @@ pub use system_material::{
 pub use user_presence::{UserPresenceError, UserPresenceOptions, UserPresenceResult};
 pub use web_image::{WebImageClip, WebImageDraw};
 pub use window::backdrop::WindowBackdrop;
+pub use el::tx::WindowActivation;
 pub use window::color_scheme::ColorScheme;
 pub use window::resize::{ResizeAnchor, ResizeEdge};
 pub use window::system_chrome::{Orientations, ScreenEdges, StatusBarStyle, SystemChrome};

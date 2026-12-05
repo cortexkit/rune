@@ -1,0 +1,1 @@
+- `WindowHandle::raise_and_focus()` and `Tx::raise_and_focus(key)` can restore a minimized window and give it keyboard focus from another window's input handler on macOS, Windows, and X11. The result distinguishes confirmed activation from a request awaiting the window manager and unsupported platforms such as Wayland. `WindowHandle::raise()` still raises without taking focus.

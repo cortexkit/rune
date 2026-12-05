@@ -173,6 +173,27 @@ mod hide_now;
     }
 }
 
+#[allow(unsafe_code)]
+pub(crate) fn raise_and_focus(window: &winit::window::Window) -> rune_el::WindowActivation {
+    use rune_el::WindowActivation;
+
+    let Some(hwnd) = hwnd(window) else { return WindowActivation::Unavailable };
+    // SAFETY: the live top-level HWND belongs to the calling UI thread.
+    unsafe {
+        if IsWindowVisible(hwnd) == 0 { return WindowActivation::Unavailable; }
+        if GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_NOACTIVATE != 0 {
+            return WindowActivation::Denied;
+        }
+        restore_minimized(window, false);
+        // The foreground lock may refuse requests from apps that do not have focus.
+        if SetForegroundWindow(hwnd) != 0 {
+            WindowActivation::Activated
+        } else {
+            WindowActivation::Denied
+        }
+    }
+}
+
 /// Top-level `HWND` visually frontmost at desktop physical pixel `(sx, sy)` via
 /// `WindowFromPoint` + `GetAncestor(..., GA_ROOT)`, or `None` when no interactive window lies
 /// under the point.

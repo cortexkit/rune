@@ -35,6 +35,7 @@ impl X11EventProcessor {
         if !windows.contains_key(&ev.event) {
             return;
         }
+        if ev.response_type & 0x80 == 0 { self.xconn.record_input_timestamp(ev.time); }
         if self.xim.as_mut().is_some_and(|xim| xim.filter_key_event(ev, pressed)) {
             if pressed {
                 self.ime_spots.on_filtered_key_press(ev.event, rune_core::time::now());
@@ -70,6 +71,7 @@ impl X11EventProcessor {
             return;
         }
         if let Some(button) = x11_button_to_mouse(ev.detail) {
+            self.xconn.record_input_timestamp(ev.time);
             self.events_sink.push_window_event(
                 WindowEvent::MouseInput {
                     device_id: DeviceId(u64::from(ev.deviceid)),
@@ -245,6 +247,7 @@ impl X11EventProcessor {
         if !windows.contains_key(&ev.event) {
             return;
         }
+        self.xconn.record_input_timestamp(ev.time);
         self.events_sink.push_window_event(
             WindowEvent::Touch(Touch {
                 device_id: DeviceId(u64::from(ev.deviceid)),

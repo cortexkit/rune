@@ -210,6 +210,8 @@ pub trait WindowExtX11 {
     fn has_x11_gtk_window_menu(&self) -> bool;
     fn show_x11_window_menu_at_root_or_offset(&self, window_offset: Option<(i32, i32)>) -> bool;
     fn activate_x11_startup(&self, active_data: [u32; 5], startup_chunks: &[(bool, [u8; 20])]) -> bool;
+    fn last_x11_input_timestamp(&self) -> Option<u32>;
+    fn activate_x11_input(&self, timestamp: u32, minimized: bool) -> bool;
     fn read_x11_wm_properties(&self) -> Option<X11WmProperties>;
     fn has_x11_shape_extension(&self) -> bool;
     fn set_x11_input_shape_rects(&self, rects: Option<&[(i16, i16, u16, u16)]>) -> bool;
@@ -303,6 +305,13 @@ impl WindowExtX11 for Window {
             as_x11_window(self).is_some_and(|w| x11_ops::activate_startup(&w.inner, active_data, startup_chunks)),
             else { let _ = (active_data, startup_chunks); false }
         )
+    }
+    fn last_x11_input_timestamp(&self) -> Option<u32> {
+        if_x11!(as_x11_window(self).and_then(|w| w.inner.xconn.last_input_timestamp()), else None)
+    }
+    fn activate_x11_input(&self, timestamp: u32, minimized: bool) -> bool {
+        if_x11!(as_x11_window(self).is_some_and(|w| x11_ops::activate_input(&w.inner, timestamp, minimized)),
+            else { let _ = (timestamp, minimized); false })
     }
     fn read_x11_wm_properties(&self) -> Option<X11WmProperties> {
         if_x11!(as_x11_window(self).and_then(|w| x11_ops::read_wm_properties(&w.inner)), else None)

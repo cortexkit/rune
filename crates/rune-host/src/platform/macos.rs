@@ -454,6 +454,32 @@ unsafe extern "C-unwind" {
     NSThread::is_main_thread()
 }
 
+#[allow(unsafe_code)]
+pub(crate) fn raise_and_focus(window: &winit::window::Window) -> rune_el::WindowActivation {
+    use rune_el::WindowActivation;
+
+    if !NSThread::is_main_thread() { return WindowActivation::Denied; }
+    let Some(w) = ns_window(window) else { return WindowActivation::Unavailable };
+    let minimized = w.is_miniaturized();
+    if !w.is_visible() && !minimized { return WindowActivation::Unavailable; }
+    if !w.can_become_key_window() { return WindowActivation::Denied; }
+
+    // SAFETY: AppKit requires the main thread, checked above.
+    let app = unsafe { NSApplication::shared_application() };
+    let was_active = app.is_active();
+    if minimized { w.deminiaturize(None); }
+    if !was_active { app.activate_ignoring_other_apps(true); }
+    // AppKit can order the window in while it is still restoring.
+    w.make_key_and_order_front(None);
+    if app.is_active() && w.is_key_window() {
+        WindowActivation::Activated
+    } else if minimized || !was_active {
+        WindowActivation::Requested
+    } else {
+        WindowActivation::Denied
+    }
+}
+
 /// Queries `NSWindow.isMiniaturized` directly when called on the AppKit main thread.
 ///
 /// Returns `Some(Some(minimized))` on the main thread when the window has a live `NSWindow`,

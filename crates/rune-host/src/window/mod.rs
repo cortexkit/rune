@@ -143,6 +143,8 @@ pub use event_loop::run;
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 #[doc(hidden)] pub use file_drop::{DROP_SAMPLE, FileDrop, FileStep};
 pub use handle::{Attention, WindowHandle};
+pub use rune_el::WindowActivation;
+mod activation;
 pub use keyboard_dispatch::KeyboardDispatch;
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
 #[doc(hidden)] pub use keyboard_dispatch::should_redraw_after_polled_keys;

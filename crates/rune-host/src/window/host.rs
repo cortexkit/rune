@@ -124,6 +124,8 @@ use init::{HostInit, HostWaker};
     /// Last winit theme applied to the live `self.win`, avoiding redundant `set_theme` calls.
     #[doc(hidden)] pub applied_theme: Option<winit::window::Theme>,
     #[doc(hidden)] pub native_handle: WindowHandle,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    pub(super) _activation_route: super::activation::Route,
     #[doc(hidden)] pub hooks: super::geometry::WindowHooks,
     #[doc(hidden)] pub frame_reports: crate::frame::encoded::FrameReports,
     #[doc(hidden)] pub observability: crate::frame::stage::HostObservability,

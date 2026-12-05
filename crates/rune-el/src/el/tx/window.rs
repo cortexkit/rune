@@ -3,6 +3,29 @@
 
 use crate::Tx;
 
+/// Result of an immediate request to restore and activate a window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum WindowActivation {
+    /// The window became active or was already active.
+    Activated,
+    /// The request was sent, but the window system confirms activation asynchronously.
+    Requested,
+    /// The platform does not support this operation (for example Wayland without a token).
+    Unsupported,
+    /// The window is hidden or closed, or the key does not identify a window.
+    Unavailable,
+    /// The platform rejected the request or the request could not be sent.
+    Denied,
+}
+
+static WINDOW_ACTIVATION: std::sync::OnceLock<fn(&str) -> WindowActivation> = std::sync::OnceLock::new();
+
+/// Connects the transaction to the native host's UI-thread window lookup.
+#[doc(hidden)] pub fn register_window_activation(activate: fn(&str) -> WindowActivation) {
+    let _ = WINDOW_ACTIVATION.set(activate);
+}
+
 /// Conversion from a shared-window specification (such as
 /// [`SharedWindowSpec<S>`](crate::SharedWindowSpec)) into its caller handle and optional queued
 /// [`SharedWindowRequest`](super::SharedWindowRequest) payload.
@@ -69,6 +92,18 @@ impl Tx {
     /// On `wasm32`, focuses the matching primary, in-canvas, or open shared popup window.
     pub fn focus_window(&mut self, key: impl Into<String>) {
         self.cold_mut().focus_window = Some((crate::app::window_request_order(), key.into()));
+    }
+
+    /// Immediately restores and activates an open window in this app by its
+    /// [`WindowSpec`](crate::WindowSpec) or [`SharedWindowSpec`](crate::SharedWindowSpec) key.
+    /// Call inside the handler of a real input event, or the window system may refuse activation.
+    /// An unknown key does nothing. Unlike [`Self::focus_window`], this returns the immediate
+    /// result. Wayland requires a compositor token, so a tokenless request is unsupported.
+    pub fn raise_and_focus(&mut self, key: &str) -> crate::WindowActivation {
+        if cfg!(any(target_arch = "wasm32", target_os = "android", target_os = "ios")) {
+            return WindowActivation::Unsupported;
+        }
+        WINDOW_ACTIVATION.get().map_or(WindowActivation::Unavailable, |activate| activate(key))
     }
 
     /// Close the window after this handler (`App::on_close` runs; bypasses

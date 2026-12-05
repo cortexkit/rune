@@ -287,6 +287,40 @@ pub(crate) fn show_window_menu_at(
     xcb.flush().is_ok()
 }
 
+fn input_activation_event(window: u32, atom: u32, timestamp: u32) -> ClientMessageEvent {
+    // The active-window message's source indication 1 identifies an application, not a pager.
+    ClientMessageEvent::new(32, window, atom, [1, timestamp, 0, 0, 0])
+}
+
+pub(crate) fn activate_input(inner: &X11WindowInner, timestamp: u32, minimized: bool) -> bool {
+    let xcb = inner.xconn.xcb();
+    let atom = inner.xconn.atoms()._NET_ACTIVE_WINDOW;
+    let screen = inner.xconn.default_root();
+    (|| -> Result<(), ReplyOrIdError> {
+        // Let the window manager restore minimized windows; mapping one here can leave its
+        // iconified state out of sync.
+        if !minimized {
+            xcb.map_window(inner.xwindow)?.ignore_error();
+            xcb.configure_window(inner.xwindow, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE))?.ignore_error();
+        }
+        xcb.send_event(false, screen.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+            input_activation_event(inner.xwindow, atom, timestamp))?.check()?;
+        xcb.flush()?;
+        Ok(())
+    })().is_ok()
+}
+
+#[cfg(test)]
+#[test]
+fn input_activation_event_identifies_the_target_and_user_time() {
+    let event = input_activation_event(0x4321, 0x88, 0xabcd_1234);
+    assert_eq!(event.response_type, xproto::CLIENT_MESSAGE_EVENT);
+    assert_eq!(event.format, 32);
+    assert_eq!(event.window, 0x4321);
+    assert_eq!(event.type_, 0x88);
+    assert_eq!(event.data.as_data32(), [1, 0xabcd_1234, 0, 0, 0]);
+}
+
 pub(crate) fn activate_startup(
     inner: &X11WindowInner,
     active_data: [u32; 5],

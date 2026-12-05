@@ -1089,6 +1089,8 @@ pub use window::displays::{DisplayEvent, displays, primary_display_scale};
 #[cfg(feature = "full-runtime")]
 pub use window::geometry::WindowGeometry;
 #[cfg(feature = "full-runtime")]
+pub use rune_el::WindowActivation;
+#[cfg(feature = "full-runtime")]
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub use window::heap_trim_test as __heap_trim;

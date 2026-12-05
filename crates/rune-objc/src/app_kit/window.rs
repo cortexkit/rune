@@ -326,6 +326,14 @@ impl NSWindow {
         from_objc_bool(ok)
     }
 
+    /// Returns whether AppKit can make this window the key window (`canBecomeKeyWindow`).
+    #[inline]
+    pub fn can_become_key_window(&self) -> bool {
+        // SAFETY: `self` is a valid `NSWindow`.
+        let ok: BOOL = unsafe { msg_send![self.as_objc_ptr(), canBecomeKeyWindow] };
+        from_objc_bool(ok)
+    }
+
     /// Returns `true` if the window is the main window (`isMainWindow`).
     #[inline]
     pub fn is_main_window(&self) -> bool {

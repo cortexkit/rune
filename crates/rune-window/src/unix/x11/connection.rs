@@ -72,6 +72,7 @@ pub(crate) struct XConnection {
     atoms: Box<Atoms>,
     default_screen: usize,
     timestamp: AtomicU32,
+    input_timestamp: AtomicU32,
     database: RwLock<resource_manager::Database>,
     randr_version: (u32, u32),
     shape_supported: bool,
@@ -191,6 +192,7 @@ impl XConnection {
             atoms: Box::new(atoms),
             default_screen,
             timestamp: AtomicU32::new(0),
+            input_timestamp: AtomicU32::new(0),
             database: RwLock::new(database),
             randr_version,
             shape_supported,
@@ -247,6 +249,19 @@ impl XConnection {
     #[inline]
     pub(crate) fn xi2_opcode(&self) -> Option<u8> {
         self.xi2_opcode
+    }
+
+    pub(crate) fn last_input_timestamp(&self) -> Option<u32> {
+        let last = self.input_timestamp.load(Ordering::Relaxed);
+        (last != 0).then_some(last)
+    }
+
+    pub(crate) fn record_input_timestamp(&self, timestamp: u32) {
+        // X server time wraps; zero denotes CurrentTime, not an observed input event.
+        if timestamp == 0 { return; }
+        let _ = self.input_timestamp.try_update(Ordering::Relaxed, Ordering::Relaxed, |last| {
+            (last == 0 || (timestamp.wrapping_sub(last) as i32) > 0).then_some(timestamp)
+        });
     }
 
     pub(crate) fn set_timestamp(&self, ts: u32) {

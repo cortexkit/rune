@@ -47,6 +47,20 @@
     [ACTIVE_WINDOW_SOURCE_APPLICATION, timestamp, 0, 0, 0]
 }
 
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")), feature = "x11"))]
+pub(crate) fn raise_and_focus(window: &winit::window::Window) -> rune_el::WindowActivation {
+    use rune_el::WindowActivation;
+    use winit::platform::x11::WindowExtX11;
+
+    if window.is_visible() != Some(true) { return WindowActivation::Unavailable; }
+    let Some(timestamp) = window.last_x11_input_timestamp() else { return WindowActivation::Unsupported };
+    if window.activate_x11_input(timestamp, window.is_minimized() == Some(true)) {
+        WindowActivation::Requested
+    } else {
+        WindowActivation::Denied
+    }
+}
+
 /// Formats the NUL-terminated UTF-8 payload for a Startup Notification `remove: ID=<escaped>`
 /// message (Startup Notification Specification, "Format of startup notification messages").
 ///
