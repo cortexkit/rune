@@ -60,6 +60,13 @@ pub(super) struct NodePaint<'a> {
 }
 
 impl RuntimeCore {
+    pub(in crate::runtime) fn focus_flat(&self, i: usize) -> bool {
+        self.tree.nodes[i]
+            .focus
+            .flattens_within(self.kbd.focus.entered_by_keys())
+            && self.focus_within(i)
+    }
+
     /// Whether a `system_material` element's own box (ignoring outer box-shadow bleed) reaches
     /// into its effective clip and viewport. Inside `El::cache()`, only clips inside the cache
     /// cull here; `close_cached_layer` applies the cache's outer clip and viewport on both paint
@@ -145,8 +152,7 @@ impl RuntimeCore {
             Some(s) if stuck_k > 0.0 => (stuck_k, &s.shadows),
             _ => (0.0, &[]),
         };
-        // `El::focus_within_flat`: focus inside drops its own shadows and hover fill.
-        let focus_flat = n.focus.flat_within && self.focus_within(i);
+        let focus_flat = self.focus_flat(i);
         let hov_v = if !focus_flat && (n.vis.tracks_hover_paint() || self.scene.store().is_animating(n.id, P_HOVER_C)) {
             self.scene.get(n.id, P_HOVER).unwrap_or(0.0).clamp(0.0, 1.0)
         } else {

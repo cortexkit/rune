@@ -98,7 +98,7 @@ pub(super) fn make_toggle_handler(
         let st = lens(s);
         if st.is_picker_open() {
             st.close_picker();
-            tx.focus(picker_btn_key.clone(), true);
+            tx.focus(picker_btn_key.clone(), tx.by_keys());
         } else {
             let anchor = st.popover.open(st.date(), today, min_date, max_date);
             tx.focus(day_key(&calendar_key, anchor), true);
@@ -131,7 +131,7 @@ pub(super) fn wrap_with_picker_popover(
             popover,
             Rc::new(move |s: &mut Erased, tx: &mut Tx| {
                 lens(s).close_picker();
-                tx.focus(btn_key.clone(), true);
+                tx.focus(btn_key.clone(), tx.by_keys());
             }),
         );
     }
@@ -162,7 +162,7 @@ pub(super) fn wrap_with_picker_popover(
                         }
                         let next = st.value();
                         st.close_picker();
-                        tx.focus(btn_key.clone(), true);
+                        tx.focus(btn_key.clone(), tx.by_keys());
                         if next != prev && let Some(cb) = &on_change {
                             cb(s, next, tx);
                         }
@@ -176,7 +176,7 @@ pub(super) fn wrap_with_picker_popover(
                     let btn_key = cfg.picker_btn_key;
                     Rc::new(move |s: &mut Erased, tx: &mut Tx| {
                         lens(s).close_picker();
-                        tx.focus(btn_key.clone(), true);
+                        tx.focus(btn_key.clone(), tx.by_keys());
                     })
                 };
                 DatePicker::with_erased(

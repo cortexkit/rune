@@ -60,7 +60,7 @@ impl DateWiring {
                 let st = lens(s);
                 if st.is_picker_open() {
                     st.close_picker();
-                    tx.focus(btn_key.clone(), true);
+                    tx.focus(btn_key.clone(), tx.by_keys());
                 } else {
                     let anchor = st.popover.open(st.value(), today, min, max);
                     tx.focus(day_key(&cal_key, anchor), true);

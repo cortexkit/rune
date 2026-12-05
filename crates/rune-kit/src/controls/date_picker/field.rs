@@ -464,7 +464,7 @@ impl DateField {
                 popover,
                 Rc::new(move |s: &mut Erased, tx: &mut Tx| {
                     lens(s).close_picker();
-                    tx.focus(btn_key.clone(), true);
+                    tx.focus(btn_key.clone(), tx.by_keys());
                 }),
             );
         }
@@ -486,7 +486,8 @@ impl DateField {
                             let changed = st.value() != Some(picked);
                             st.set_value(Some(picked));
                             st.close_picker();
-                            tx.focus(btn_key.clone(), true);
+                            // A mouse pick returns focus without lighting the field's outline.
+                            tx.focus(btn_key.clone(), tx.by_keys());
                             if changed && let Some(cb) = &on_change {
                                 cb(s, Some(picked), tx);
                             }
@@ -500,7 +501,7 @@ impl DateField {
                         let btn_key = picker_btn_key;
                         Rc::new(move |s: &mut Erased, tx: &mut Tx| {
                             lens(s).close_picker();
-                            tx.focus(btn_key.clone(), true);
+                            tx.focus(btn_key.clone(), tx.by_keys());
                         })
                     };
                     DatePicker::with_erased(
