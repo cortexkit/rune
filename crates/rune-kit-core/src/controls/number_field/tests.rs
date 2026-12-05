@@ -362,7 +362,12 @@ fn boxed_number_field_neighbor_chrome_unchanged() {
             .child(NumberField::new(&s.rest).build(&k).key("nf-rest"))
             .child(NumberField::new(&s.hover).state(State::Hover).build(&k).key("nf-hover"))
             .child(NumberField::new(&s.focus).state(State::Focus).build(&k).key("nf-focus"))
-            .child(NumberField::new(&s.live_focus).build(&k).key("nf-live-focus"))
+            .child(
+                NumberField::new(&s.live_focus)
+                    .on_edit(|s: &mut S| &mut s.live_focus)
+                    .build(&k)
+                    .key("nf-live-focus"),
+            )
             .child(NumberField::new(&s.invalid).invalid(true).build(&k).key("nf-invalid"))
             .child(NumberField::new(&s.draft_invalid).build(&k).key("nf-draft-invalid"))
             .child(
@@ -375,8 +380,6 @@ fn boxed_number_field_neighbor_chrome_unchanged() {
             )
     }
 
-    let mut live_focus = NumberFieldState::new(Some(10.0));
-    live_focus.edit_mut().focused = true;
     let mut disabled = NumberFieldState::new(Some(7.0));
     disabled.edit_mut().focused = true;
     let mut rt = Runtime::new(
@@ -384,7 +387,7 @@ fn boxed_number_field_neighbor_chrome_unchanged() {
             rest: NumberFieldState::new(Some(1.0)),
             hover: NumberFieldState::new(Some(2.0)),
             focus: NumberFieldState::new(Some(3.0)),
-            live_focus,
+            live_focus: NumberFieldState::new(Some(10.0)),
             invalid: NumberFieldState::new(Some(4.0)),
             draft_invalid: draft_invalid_state(),
             disabled,
@@ -401,7 +404,10 @@ fn boxed_number_field_neighbor_chrome_unchanged() {
     assert_eq!(find(&rt, "nf-rest").fill, k.c.bg_base);
     assert_eq!(find(&rt, "nf-hover").fill, rune::theme::with_blend(false, || crate::over(k.c.hover, k.c.bg_base)));
     assert!(has_outline(&rt, "nf-focus", k.c.border_focus), "boxed Focus draws border_focus outline");
-    assert!(has_outline(&rt, "nf-live-focus", k.c.border_focus), "boxed live focus draws border_focus outline");
+    rt.update(|_, tx| tx.focus_in("nf-live-focus", "input", false));
+    rt.frame(0.0);
+    assert!(find_path(&rt, "nf-live-focus/value/input").focused);
+    assert!(!has_outline(&rt, "nf-live-focus", k.c.border_focus), "programmatic focus without a ring draws no outline");
     assert!(has_outline(&rt, "nf-invalid", k.c.danger.fg), "boxed Invalid draws danger.fg outline");
     assert!(has_outline(&rt, "nf-draft-invalid", k.c.danger.fg), "boxed draft invalid draws danger.fg outline");
     assert!(!has_outline(&rt, "nf-disabled", k.c.danger.fg), "boxed Disabled drops invalid outline");
@@ -419,7 +425,8 @@ fn boxed_number_field_neighbor_chrome_unchanged() {
     assert!(!has_outline(&rt, "nf-rest", highlight));
     assert!(!has_outline(&rt, "nf-hover", highlight));
     assert!(has_outline(&rt, "nf-focus", highlight), "boxed forced-colors Focus draws highlight outline");
-    assert!(has_outline(&rt, "nf-live-focus", highlight), "boxed forced-colors live focus draws highlight outline");
+    assert!(find_path(&rt, "nf-live-focus/value/input").focused);
+    assert!(!has_outline(&rt, "nf-live-focus", highlight), "programmatic focus without a ring draws no forced-color outline");
     assert_eq!(find(&rt, "nf-invalid").border_color, Some(k.c.text_base));
     assert!(!has_outline(&rt, "nf-invalid", highlight));
     assert_eq!(find(&rt, "nf-draft-invalid").border_color, Some(k.c.text_base));

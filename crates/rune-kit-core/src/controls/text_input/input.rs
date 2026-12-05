@@ -286,7 +286,8 @@ impl TextInput {
             (None, Some(t)) => e = e.child(trailing_slot(t)),
             (None, None) => {}
         }
-        if (self.copy && !(self.secure || edit_secure)) || show_clear {
+        let show_action = (self.copy && !(self.secure || edit_secure)) || show_clear;
+        if show_action {
             let (label, help, glyph, side, radius) = if show_clear {
                 let (label, help) = match self.clear_label.filter(|l| !l.trim().is_empty()) {
                     Some(label) => (label.clone(), Some(label)),
@@ -329,6 +330,9 @@ impl TextInput {
             e = e.child(b);
         }
         let mut e = field_shell(k, e, self.plain, self.state, self.invalid, edit_focused);
+        if show_action && !self.plain {
+            e = e.focus_within_ring_except("action");
+        }
         if !disabled && let Some(preview) = self.key_preview {
             e = preview(e);
         }

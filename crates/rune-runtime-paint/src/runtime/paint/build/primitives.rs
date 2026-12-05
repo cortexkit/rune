@@ -124,7 +124,8 @@ impl PaintNodeBoxInner for RuntimeCore {
             resolve_stroke_scales_cold(non_scaling, sc, scale_ratio, baked_stroke_scale)
         };
         // `El::focus_within_flat`: focus inside drops its own shadows and hover paint.
-        let focus_flat = n.focus.flat_within && self.focus_within(i);
+        let focus_flat = n.focus.flattens_within(self.kbd.focus.entered_by_keys())
+            && self.focus_within(i);
         let hov_v = if !focus_flat && (n.vis.tracks_hover_paint() || self.scene.store().is_animating(n.id, P_HOVER_C)) {
             self.scene_get(n.id, P_HOVER).unwrap_or(0.0).clamp(0.0, 1.0)
         } else {

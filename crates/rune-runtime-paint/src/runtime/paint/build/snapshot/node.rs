@@ -352,7 +352,8 @@ impl SnapshotNodeBoxInner for RuntimeCore {
         }
 
         let stuck_k = self.stuck_shadow_alpha(i);
-        let focus_flat = self.tree.node(i).focus.flat_within && self.focus_within(i);
+        let focus_flat = self.tree.node(i).focus.flattens_within(self.kbd.focus.entered_by_keys())
+            && self.focus_within(i);
         let n = self.tree.node(i);
         let hov_v = if !focus_flat
             && (n.vis.tracks_hover_paint() || self.scene.store().is_animating(node_id, P_HOVER_C))

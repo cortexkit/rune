@@ -299,7 +299,7 @@ impl RuntimeCore {
     #[doc(hidden)] pub fn effective_surface_fill(&self, i: usize) -> Option<Color> {
         let n = self.tree.node(i);
         let node_id = n.id;
-        let focus_flat = n.focus.flat_within && self.focus_within(i);
+        let focus_flat = self.focus_flat(i);
         let store = self.scene.store();
         let hov_v = if !focus_flat
             && (n.vis.tracks_hover_paint() || store.is_animating(node_id, P_HOVER_C))

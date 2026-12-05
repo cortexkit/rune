@@ -656,7 +656,8 @@ impl PaintBuildFinishCoreExt for RuntimeCore {
             base_b
         };
         if has_tracks && let Some(ve) = vre {
-            let focus_flat = n.focus.flat_within && self.focus_within(i);
+            let focus_flat = n.focus.flattens_within(self.kbd.focus.entered_by_keys())
+                && self.focus_within(i);
             if !focus_flat && let Some(hb) = ve.hover_brightness {
                 let hov_v = self.scene_get(n.id, P_HOVER).unwrap_or(0.0).clamp(0.0, 1.0);
                 if hov_v > 0.0 {

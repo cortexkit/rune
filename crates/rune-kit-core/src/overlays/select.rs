@@ -680,20 +680,19 @@ impl Select {
                         }
                     }
                 } else if self.invalid && !disabled {
-                    // select.css:34-35, 100-108: a 1 point ring just inside the box, in place of
-                    // the shadow, while focus is in the closed field (`:focus-within`) or invalid.
+                    // Invalid fields keep their outline, regardless of focus.
                     t = t.outline(1.0, -1.0, c.danger.fg).no_focus_ring();
                 } else if self.state == State::Focus && !open {
                     let fr = k.focus_ring_metrics_or(FocusRingMetrics::inset(1.0));
                     t = t.outline(fr.width, fr.offset, c.border_focus).no_focus_ring();
                 } else {
                     t = k.elevate(t, k.elevation.input());
-                    // select.css:73,100-103: focus inside drops the shadow and the hover tint.
+                    // Closing by pointer returns focus without changing the trigger's chrome.
                     t = if open {
                         t.no_focus_ring()
                     } else {
                         let fr = k.focus_ring_metrics_or(FocusRingMetrics::inset(1.0));
-                        t.focus_within_ring(fr.width, fr.offset, c.border_focus).focus_within_flat()
+                        t.focus_visible_within_ring(fr.width, fr.offset, c.border_focus).focus_visible_within_flat()
                     };
                     if self.state == State::Rest && !open {
                         t = k.apply_hover_motion(t.hover(c.hover));

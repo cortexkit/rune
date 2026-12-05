@@ -106,7 +106,7 @@ impl PaintBorderCoreExt for RuntimeCore {
         if bw <= 0.0 {
             return [0.0; 4];
         }
-        let focus_flat = n.focus.flat_within && self.focus_within(p);
+        let focus_flat = self.focus_flat(p);
         let focus_border = n.focus.border.filter(|_| self.focus_ring_visible(p));
         let group_border = n.vis.cold.get().and_then(|c| c.group_border);
         let grp_v = if group_border.is_some() {

@@ -4,6 +4,12 @@
 use super::*;
 
 impl RuntimeCore {
+    /// Whether to suppress the focused element's ordinary shadows and hover paint.
+    #[doc(hidden)] pub fn focus_flat(&self, i: usize) -> bool {
+        self.tree.node(i).focus.flattens_within(self.kbd.focus.entered_by_keys())
+            && self.focus_within(i)
+    }
+
     #[doc(hidden)] pub fn focus_ring_visible(&self, i: usize) -> bool {
         // `Cx::force_focus_rings`: the ring of whichever control owns node `i`.
         if self.commit.defaults.force_focus_rings {

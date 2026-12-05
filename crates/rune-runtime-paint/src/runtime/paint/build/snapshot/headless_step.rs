@@ -303,7 +303,8 @@ impl PaintBuildSnapshotHeadlessStepCoreExt for RuntimeCore {
             };
             let bw_px =
                 pixel_snap::line_width(self.tree.node(i).vis.border_width() * s) * stroke_user_sc;
-            let focus_flat = self.tree.node(i).focus.flat_within && self.focus_within(i);
+            let focus_flat = self.tree.node(i).focus.flattens_within(self.kbd.focus.entered_by_keys())
+                && self.focus_within(i);
             let focus_border = self.tree.node(i).focus.border.filter(|_| self.focus_ring_visible(i));
             let n = self.tree.node(i);
             let hov_v = if !focus_flat

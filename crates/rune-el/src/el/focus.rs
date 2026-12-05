@@ -83,9 +83,7 @@ use crate::states::downcast;
     pub within: bool,
     /// `no_focus_ring`: no default ring on this control, and none from this element.
     pub ring_off: bool,
-    /// `focus_within_flat`: no outer or inset shadows and no hover fill while focus is on this
-    /// element or inside it.
-    pub flat_within: bool,
+    #[doc(hidden)] pub flat_within: FlatWithin,
     /// `focus_visible_within_ring`: the within ring shows only while the keyboard put focus there.
     pub within_keyboard: bool,
     /// [`crate::El::focus_ring_for`]: `ring` shows while the element with this key has focus.
@@ -139,6 +137,23 @@ use crate::states::downcast;
     pub caret_row_stops: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[doc(hidden)] pub enum FlatWithin {
+    Off,
+    AnyFocus,
+    KeyboardFocus,
+}
+
+impl FocusSpec {
+    #[doc(hidden)] pub fn flattens_within(&self, entered_by_keys: bool) -> bool {
+        match self.flat_within {
+            FlatWithin::Off => false,
+            FlatWithin::AnyFocus => true,
+            FlatWithin::KeyboardFocus => entered_by_keys,
+        }
+    }
+}
+
 impl crate::cold::Empty for FocusSpec {
     const EMPTY: &'static Self = &FocusSpec {
         physical: None,
@@ -168,7 +183,7 @@ impl crate::cold::Empty for FocusSpec {
         ring_radius: None,
         within: false,
         ring_off: false,
-        flat_within: false,
+        flat_within: FlatWithin::Off,
         within_keyboard: false,
         ring_for: None,
         ring_always: false,

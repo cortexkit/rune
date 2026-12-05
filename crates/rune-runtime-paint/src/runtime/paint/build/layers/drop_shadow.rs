@@ -70,8 +70,7 @@ impl PaintBuildLayersDropShadowCoreExt for RuntimeCore {
         layers: &mut Vec<(usize, usize, usize)>,
     ) -> Option<usize> {
         let n = self.tree.node(i);
-        let focus_flat = n.focus.flat_within && self.focus_within(i);
-        if focus_flat {
+        if self.focus_flat(i) {
             return None;
         }
         let eff_clip = match *rounded {

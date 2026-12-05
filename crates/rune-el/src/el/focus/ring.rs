@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use super::FlatWithin;
 use crate::color::Color;
 use crate::el::{El, Outline};
 
@@ -138,7 +139,14 @@ impl El {
     /// `:focus-within` rule sets `box-shadow: none` and whose hover rule is
     /// `:not(:focus-within)`: the [`El::focus_within_ring`] stands in for its raised edge.
     pub fn focus_within_flat(mut self) -> Self {
-        self.cold_mut().focus.flat_within = true;
+        self.cold_mut().focus.flat_within = FlatWithin::AnyFocus;
+        self
+    }
+    /// Like [`El::focus_within_flat`], but only when focus on this element or inside it came
+    /// by keyboard, under the same rule as [`El::focus_visible_within_ring`]. The element keeps
+    /// its usual shadows and hover fill when focused by the pointer.
+    pub fn focus_visible_within_flat(mut self) -> Self {
+        self.cold_mut().focus.flat_within = FlatWithin::KeyboardFocus;
         self
     }
     /// No focus ring: not the default one, and not one set with [`El::focus_ring`]. A control

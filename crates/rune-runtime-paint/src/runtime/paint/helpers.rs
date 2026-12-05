@@ -227,7 +227,7 @@ impl PaintHelpersCoreExt for RuntimeCore {
         let n = self.tree.node(i);
         let v = &n.vis;
         let store = self.scene.store();
-        let focus_flat = n.focus.flat_within && self.focus_within(i);
+        let focus_flat = self.focus_flat(i);
         let hov_v = if !focus_flat
             && (v.tracks_hover_paint() || store.is_animating(n.id, P_HOVER_C))
         {
