@@ -17,6 +17,7 @@ mod diff_split_unwrap;
 mod disabled;
 mod elevation_compat;
 mod essential_motion;
+mod field_focus_ring;
 mod field_menu;
 mod focus_ring;
 mod form_help_wrap;

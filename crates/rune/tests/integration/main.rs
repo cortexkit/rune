@@ -36,6 +36,7 @@ mod expressive_motion;
 mod extra_args;
 mod fly_text_extent;
 mod fly_text_scoped;
+mod focus_visible_flat;
 mod font_families;
 mod font_swap;
 mod growth_whole;

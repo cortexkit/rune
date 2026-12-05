@@ -92,7 +92,7 @@ impl DatePickerConfig {
                     let st = lens(s);
                     if st.popover().is_open() {
                         st.popover_mut().close();
-                        tx.focus(bk.clone(), true);
+                        tx.focus(bk.clone(), tx.by_keys());
                     } else {
                         let selected = st.anchor_date();
                         let anchor = st.popover_mut().open(selected, today, min, max);
@@ -154,7 +154,7 @@ impl DatePickerConfig {
                                 let st = lens_s(s.reborrow());
                                 let (changed, next) = apply_pick(st, picked);
                                 st.popover_mut().close();
-                                tx.focus(bk_s.clone(), true);
+                                tx.focus(bk_s.clone(), tx.by_keys());
                                 if changed && let Some(cb) = &on_change {
                                     cb(s.reborrow(), next, tx);
                                 }
@@ -227,7 +227,7 @@ macro_rules! impl_date_picker_builders {
             self.picker.legacy_close = Some(Box::new(move |btn_key| {
                 std::rc::Rc::new(move |s, tx| {
                     f_close($crate::date_time::bind::state_any::<S>(s)).close_picker();
-                    tx.focus(btn_key.clone(), true);
+                    tx.focus(btn_key.clone(), tx.by_keys());
                 })
             }));
             self
@@ -268,7 +268,7 @@ fn make_picker_close<St: PickerState>(lens: &Lens<St>, picker_btn_key: &str) -> 
     let (lens, bk) = (Rc::clone(lens), picker_btn_key.to_owned());
     TxHandler::from_erased(move |s, tx| {
         lens(s).popover_mut().close();
-        tx.focus(bk.clone(), true);
+        tx.focus(bk.clone(), tx.by_keys());
     })
 }
 

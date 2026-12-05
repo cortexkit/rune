@@ -60,9 +60,7 @@ impl RuntimeCore {
         rounded: &mut Option<([f32; 4], [f32; 4])>,
         layers: &mut Vec<(usize, usize, usize)>,
     ) {
-        let n = &self.tree.nodes[i];
-        let focus_flat = n.focus.flat_within && self.focus_within(i);
-        if focus_flat {
+        if self.focus_flat(i) {
             return;
         }
         let eff_clip = match *rounded {

@@ -78,6 +78,11 @@ pub(super) struct NodePaint<'a> {
 }
 
 impl RuntimeCore {
+    pub(in crate::runtime) fn focus_flat(&self, i: usize) -> bool {
+        self.tree.nodes[i].focus.flattens_within(self.kbd.focus.entered_by_keys())
+            && self.focus_within(i)
+    }
+
     pub(super) fn paint_node_box(&mut self, node: NodePaint<'_>) -> (Option<usize>, Option<usize>) {
         let NodePaint {
             i, s, now, pinh, pinh_clip, pcold, r, r_exact, raw_edges, shape: (snaps, origin_pt, shape_size),
@@ -105,8 +110,7 @@ impl RuntimeCore {
             let ss = sc * baked_stroke_scale;
             (ss, ss / scale_ratio)
         };
-        // `El::focus_within_flat`: focus inside drops its own shadows and hover paint.
-        let focus_flat = n.focus.flat_within && self.focus_within(i);
+        let focus_flat = self.focus_flat(i);
         let hov_v = if !focus_flat && (n.vis.tracks_hover_paint() || self.scene.store().is_animating(n.id, P_HOVER_C)) {
             self.scene.get(n.id, P_HOVER).unwrap_or(0.0).clamp(0.0, 1.0)
         } else {

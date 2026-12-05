@@ -42,7 +42,7 @@ impl RuntimeCore {
         }
 
         let stuck_k = self.stuck_shadow_alpha(i);
-        let focus_flat = self.tree.nodes[i].focus.flat_within && self.focus_within(i);
+        let focus_flat = self.focus_flat(i);
         let n = &self.tree.nodes[i];
         let stuck_shadows: &[crate::el::Shadow] = match &n.sticky {
             Some(st) if stuck_k > 0.0 => &st.shadows,

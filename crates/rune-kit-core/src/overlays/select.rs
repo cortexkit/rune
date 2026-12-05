@@ -521,19 +521,20 @@ impl Select {
                         .child(icon(chevron, m.chevron).key("chevron").color(c.icon_muted))
                         .a11y_hidden(),
                 );
-                // select.css:34-35, 100-108: a 1 point ring just inside the box, in place of the
-                // shadow, while focus is in the closed field (`:focus-within`) or it's invalid.
+                // A 1 point ring just inside the box replaces the shadow for an invalid field
+                // or while the closed trigger has keyboard focus.
                 if self.invalid && !disabled {
                     t = t.outline(1.0, -1.0, c.danger.fg).no_focus_ring();
                 } else if self.state == State::Focus && !open {
                     t = t.outline(1.0, -1.0, c.border_focus).no_focus_ring();
                 } else {
                     t = k.elevate(t, k.elevation.input());
-                    // select.css:73,100-103: focus inside drops the shadow and the hover tint.
+                    // Closing by pointer returns focus without changing the trigger's chrome.
                     t = if open {
                         t.no_focus_ring()
                     } else {
-                        t.focus_within_ring(1.0, -1.0, c.border_focus).focus_within_flat()
+                        t.focus_visible_within_ring(1.0, -1.0, c.border_focus)
+                            .focus_visible_within_flat()
                     };
                     if self.state == State::Rest && !open {
                         t = k.apply_hover_motion(t.hover(c.hover));
