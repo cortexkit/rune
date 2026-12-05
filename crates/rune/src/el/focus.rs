@@ -45,9 +45,7 @@ pub(crate) struct FocusSpec {
     pub within: bool,
     /// `no_focus_ring`: no default ring on this control, and none from this element.
     pub ring_off: bool,
-    /// `focus_within_flat`: no outer or inset shadows and no hover fill while focus is on this
-    /// element or inside it.
-    pub flat_within: bool,
+    pub(crate) flat_within: FlatWithin,
     /// `focus_visible_within_ring`: the within ring shows only while the keyboard put focus there.
     pub within_keyboard: bool,
     /// [`crate::El::focus_ring_for`]: `ring` shows while the keyboard has the element with this key focused.
@@ -90,6 +88,23 @@ pub(crate) struct FocusSpec {
     pub caret_row_stops: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FlatWithin {
+    Off,
+    AnyFocus,
+    KeyboardFocus,
+}
+
+impl FocusSpec {
+    pub(crate) fn flattens_within(&self, entered_by_keys: bool) -> bool {
+        match self.flat_within {
+            FlatWithin::Off => false,
+            FlatWithin::AnyFocus => true,
+            FlatWithin::KeyboardFocus => entered_by_keys,
+        }
+    }
+}
+
 impl crate::cold::Empty for FocusSpec {
     const EMPTY: &'static Self = &FocusSpec {
         physical: None,
@@ -111,7 +126,7 @@ impl crate::cold::Empty for FocusSpec {
         ring_radius: None,
         within: false,
         ring_off: false,
-        flat_within: false,
+        flat_within: FlatWithin::Off,
         within_keyboard: false,
         ring_for: None,
         default: false,
@@ -816,7 +831,14 @@ impl El {
     /// `:focus-within` rule sets `box-shadow: none` and whose hover rule is
     /// `:not(:focus-within)`: the [`El::focus_within_ring`] stands in for its raised edge.
     pub fn focus_within_flat(mut self) -> Self {
-        self.cold_mut().focus.flat_within = true;
+        self.cold_mut().focus.flat_within = FlatWithin::AnyFocus;
+        self
+    }
+    /// Like [`El::focus_within_flat`], but only when focus on this element or inside it came
+    /// by keyboard, under the same rule as [`El::focus_visible_within_ring`]. The field keeps
+    /// its usual shadows and hover fill when focused by the pointer.
+    pub fn focus_visible_within_flat(mut self) -> Self {
+        self.cold_mut().focus.flat_within = FlatWithin::KeyboardFocus;
         self
     }
     /// No focus ring: not the default one, and not one set with [`El::focus_ring`]. A control

@@ -438,7 +438,7 @@ impl RuntimeCore {
                     mask |= 1 << 4;
                 }
             }
-            if fc.flat_within && self.focus_within(i) {
+            if fc.flattens_within(f.entered_by_keys) && self.focus_within(i) {
                 mask |= 1 << 3;
             }
             if mask & (1 << 4) == 0
