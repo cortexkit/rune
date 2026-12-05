@@ -230,7 +230,7 @@ impl RuntimeCore {
                 let n = &self.tree.nodes[i];
                 let mut own_b = self.scene.get(n.id, P_BRIGHTNESS).unwrap_or(n.vis.brightness);
                 if let Some(vc) = n.vis.cold.get() {
-                    let focus_flat = n.focus.flat_within && self.focus_within(i);
+                    let focus_flat = self.focus_flat(i);
                     if !focus_flat && let Some(hb) = vc.hover_brightness {
                         let hov_v = self.scene.get(n.id, P_HOVER).unwrap_or(0.0).clamp(0.0, 1.0);
                         if hov_v > 0.0 {

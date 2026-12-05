@@ -225,7 +225,7 @@ impl DateField {
         self.legacy_close = Some(Box::new(move |btn_key| {
             Rc::new(move |s, tx| {
                 f_close(state_any::<S>(s)).close_picker();
-                tx.focus(btn_key.clone(), true);
+                tx.focus(btn_key.clone(), tx.by_keys());
             })
         }));
         self
@@ -437,7 +437,7 @@ impl DateField {
             let (lens, btn_key) = (Rc::clone(&w.lens), picker_btn_key.clone());
             TxHandler::from_erased(move |s, tx| {
                 lens(s).close_picker();
-                tx.focus(btn_key.clone(), true);
+                tx.focus(btn_key.clone(), tx.by_keys());
             })
         });
         let on_close_any = wire.as_ref().and_then(|_| self.legacy_close.map(|m| m(picker_btn_key.clone())));
@@ -460,14 +460,14 @@ impl DateField {
                         let changed = st.value() != Some(picked);
                         st.set_value(Some(picked));
                         st.close_picker();
-                        tx.focus(btn_key_s.clone(), true);
+                            tx.focus(btn_key_s.clone(), tx.by_keys());
                         if changed && let Some(cb) = &on_change { cb(s.reborrow(), Some(picked), tx); }
                         if let Some(cb) = &on_commit { cb(s, Some(picked), tx); }
                     });
                     let (lens_e, btn_key_e) = (Rc::clone(&w.lens), picker_btn_key.clone());
                     let on_escape = TxHandler::from_erased(move |s, tx| {
                         lens_e(s).close_picker();
-                        tx.focus(btn_key_e.clone(), true);
+                            tx.focus(btn_key_e.clone(), tx.by_keys());
                     });
                     DatePicker::with_erased(
                         picker_state,

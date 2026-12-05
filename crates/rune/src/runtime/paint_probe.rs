@@ -16,7 +16,7 @@ impl RuntimeCore {
             let mut over_c = |c: Color, k: f32| {
                 if k > 0.0 && c.a > 0.0 { overlay = unpremul(over(c.premul(k), overlay.premul(1.0))); }
             };
-            let focus_flat = n.focus.flat_within && self.focus_within(i);
+            let focus_flat = self.focus_flat(i);
             let hov_v = if !focus_flat && (v.tracks_hover_paint() || self.scene.store().is_animating(n.id, P_HOVER_C)) {
                 self.scene.get(n.id, P_HOVER).unwrap_or(0.0).clamp(0.0, 1.0)
             } else { 0.0 };
