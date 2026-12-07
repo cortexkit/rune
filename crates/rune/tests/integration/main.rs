@@ -126,3 +126,23 @@ mod virtual_rows_rekey;
 mod virtual_sticky_headers;
 mod wayland_csd_title;
 mod window_panel_compat;
+
+// Libtest runs the cases in parallel. Select the process-wide mode before any can make an App
+// or GPU, without adding an environment switch to Rune itself.
+#[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+#[allow(unsafe_code)]
+#[used]
+// SAFETY: Linux calls .init_array entries as C ABI functions before main, with the environment
+// available. This function never unwinds and only reads the environment and sets Rune's mode.
+#[unsafe(link_section = ".init_array")]
+static ENABLE_LOADER_FREE_VULKAN: extern "C" fn() = {
+    extern "C" fn before_tests() {
+        if std::env::var("RUNE_TEST_LINUX_VULKAN_DIRECT").as_deref() == Ok("1") {
+            if let Err(error) = rune::use_linux_vulkan_without_loader() {
+                eprintln!("could not enable loader-free Vulkan for integration tests: {error}");
+                std::process::abort();
+            }
+        }
+    }
+    before_tests
+};

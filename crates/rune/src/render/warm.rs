@@ -107,6 +107,8 @@ pub(super) fn warm_with_owner(
     owner: Option<Arc<GpuLossLatch>>,
     prepare: Option<PrepareFn>,
 ) {
+    #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+    super::linux_vulkan_direct::start();
     if owner.as_ref().is_some_and(|l| l.is_failed()) {
         return;
     }
@@ -307,7 +309,7 @@ fn make_owned(features: wgpu::Features, owner: Option<Arc<GpuLossLatch>>) -> Opt
     super::gpu_events::starting();
     let instance = Gpu::instance_for(features);
     if SLOT.is_stopped() { return None; }
-    let gpu = match Gpu::try_for_display(instance, features) {
+    let gpu = match instance.and_then(|instance| Gpu::try_for_display(instance, features)) {
         Ok(gpu) => gpu,
         Err(err) => {
             if let Some(owner) = &owner {

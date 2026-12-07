@@ -469,3 +469,26 @@ fn sync_cache_payload_removes_stale_file_when_blob_exceeds_max_cache_bytes() {
     assert!(!path.exists(), "stale cache file must be removed when payload exceeds MAX_CACHE_BYTES");
     assert!(coord.should_write(&h1), "cleared last_hash allows fresh write after oversize reset");
 }
+#[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+#[test]
+fn linux_vulkan_direct_disables_pipeline_cache_even_when_enabled() {
+    // The opt-in is process-wide; leave every other test's GPU mode untouched.
+    const CHILD: &str = "RUNE_TEST_DIRECT_PIPELINE_CACHE_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        crate::use_linux_vulkan_without_loader().unwrap();
+        assert!(!super::runtime::disk_cache_enabled(), "loader-free Vulkan enabled the pipeline cache");
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "render::pipelines::vulkan_cache::tests::linux_vulkan_direct_disables_pipeline_cache_even_when_enabled"])
+        .env(CHILD, "1")
+        .env("RUNE_PIPELINE_CACHE", "1")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed;"),
+        "loader-free cache policy child failed:\n{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+}

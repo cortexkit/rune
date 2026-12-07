@@ -17,6 +17,8 @@ pub(crate) mod loss_latch;
 mod gpu_loss;
 mod instance;
 pub(crate) mod layers;
+#[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+pub(crate) mod linux_vulkan_direct;
 mod metallib;
 mod offscreen;
 mod outlines;
