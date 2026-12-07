@@ -124,6 +124,30 @@ fn unpack_f16x2(packed: u32) -> vec2<f32> {
     return vec2<f32>(unpack_f16(packed & 0xFFFFu), unpack_f16(packed >> 16u));
 }
 
+// One edge's coverage when some edge uses the explicit stops: `h` is how far in from the edge,
+// and the low byte of `bits` is the edge's `packed.z` byte (bit 7 picks the stops, the low seven
+// bits are the ramp's origin in 127ths of the width).
+fn edge_alpha_stops(h: f32, fade: f32, bits: u32, ts: vec4<f32>, ys: vec4<f32>) -> f32 {
+    let is_stops = (bits & 0x80u) != 0u;
+    let off_u = bits & 0x7Fu;
+    // Keep the original sub-pixel ramp exactly when its origin is the hard edge.
+    if (off_u >= 127u) {
+        return ramp(h, 0.0);
+    } else if (off_u > 0u) {
+        let shifted = h + (f32(off_u) * (1.0 / 127.0)) * abs(fade);
+        var r: f32;
+        if (is_stops) {
+            r = ramp_stops(shifted, fade, ts, ys);
+        } else {
+            r = ramp(shifted, fade);
+        }
+        return min(ramp(h, 0.0), r);
+    } else if (is_stops) {
+        return ramp_stops(h, fade, ts, ys);
+    }
+    return ramp(h, fade);
+}
+
 fn clip_alpha_stops(p: vec2<f32>, c: vec4<f32>, packed: vec4<u32>, stops: vec2<f32>) -> f32 {
     var f = vec4<f32>(0.0);
     if ((packed.x | packed.y) != 0u) {
@@ -150,7 +174,7 @@ fn clip_alpha_stops(p: vec2<f32>, c: vec4<f32>, packed: vec4<u32>, stops: vec2<f
             alpha *= a;
         }
     } else {
-        // Unpack the three interior `(t, alpha)` stops once outside the edge loop (`1/200` quantization).
+        // Unpack the three interior `(t, alpha)` stops once for all four edges (`1/200` quantization).
         let lo = u32(stops.x + 0.5);
         let hi = u32(stops.y + 0.5);
         let ts = vec4<f32>(
@@ -165,30 +189,11 @@ fn clip_alpha_stops(p: vec2<f32>, c: vec4<f32>, packed: vec4<u32>, stops: vec2<f
             f32((hi >> 16u) & 0xFFu),
             200.0,
         ) * (1.0 / 200.0);
-        for (var edge = 0u; edge < 4u; edge++) {
-            let raw_off = (packed.z >> (edge * 8u)) & 0xFFu;
-            let is_stops = (raw_off & 0x80u) != 0u;
-            let off_u = raw_off & 0x7Fu;
-            // Keep the original sub-pixel ramp exactly when its origin is the hard edge.
-            var a: f32;
-            if (off_u >= 127u) {
-                a = ramp(hard[edge], 0.0);
-            } else if (off_u > 0u) {
-                let shifted = hard[edge] + (f32(off_u) * (1.0 / 127.0)) * abs(f[edge]);
-                var r: f32;
-                if (is_stops) {
-                    r = ramp_stops(shifted, f[edge], ts, ys);
-                } else {
-                    r = ramp(shifted, f[edge]);
-                }
-                a = min(ramp(hard[edge], 0.0), r);
-            } else if (is_stops) {
-                a = ramp_stops(hard[edge], f[edge], ts, ys);
-            } else {
-                a = ramp(hard[edge], f[edge]);
-            }
-            alpha *= a;
-        }
+        // Four straight-line calls, not a loop over the edges: with `ramp_stops` inside such a loop,
+        // D3D12's software adapter (WARP) loses the device running the bytecode FXC compiles, even
+        // in draws whose instances never reach this branch.
+        alpha = edge_alpha_stops(hard.x, f.x, packed.z, ts, ys) * edge_alpha_stops(hard.y, f.y, packed.z >> 8u, ts, ys)
+            * edge_alpha_stops(hard.z, f.z, packed.z >> 16u, ts, ys) * edge_alpha_stops(hard.w, f.w, packed.z >> 24u, ts, ys);
     }
     if packed.w != 0u {
         let half = (c.zw - c.xy) * 0.5;
