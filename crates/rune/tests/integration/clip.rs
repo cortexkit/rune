@@ -376,3 +376,102 @@ fn inner_digit_wheel_fade_does_not_clobber_growing_row_feather() {
         assert!(settled_linear, "scale {scale}: settled digit keeps its own -1.5 pt linear wheel fade");
     }
 }
+
+/// `clip_alpha_stops` (`CLIP_WGSL`) evaluated on the GPU for a table of inputs, one compute
+/// invocation each: the shader's own numbers, not 8-bit pixels. Each case clips to
+/// `[0, 0, 100, 100]` with only its named edges faded, so one ramp decides the result.
+#[test]
+fn clip_alpha_stops_pins_stop_ramps_offsets_and_corners() {
+    use rune::wgpu;
+    use rune::wgpu::util::DeviceExt;
+    let Some(gpu) = Gpu::test_headless() else { return };
+    const SHADER: &str = "
+struct Case { p: vec2<f32>, stops: vec2<f32>, c: vec4<f32>, packed: vec4<u32> };
+@group(0) @binding(0) var<storage, read> cases: array<Case>;
+@group(0) @binding(1) var<storage, read_write> alphas: array<f32>;
+@compute @workgroup_size(1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let k = cases[id.x];
+    alphas[id.x] = clip_alpha_stops(k.p, k.c, k.packed, k.stops);
+}
+";
+    // Edge widths `[left, top, right, bottom]` as f16 pairs, and one offset byte per edge: its low
+    // 7 bits are the ramp's origin in 127ths of the width, bit 7 picks the explicit stops.
+    let packed = |width: [f32; 4], offset: [u32; 4], radius: f32| {
+        let h = |w: f32| u32::from(half::f16::from_f32(w).to_bits());
+        [h(width[0]) | h(width[1]) << 16, h(width[2]) | h(width[3]) << 16,
+         offset[0] | offset[1] << 8 | offset[2] << 16 | offset[3] << 24, radius.to_bits()]
+    };
+    // `ScrollFade::stops` `(0.25, 0.16), (0.5, 0.5), (0.75, 0.84)`, packed in 200ths as
+    // `ScrollFade::packed_stops` packs them for `Globals::flags[2..4]`.
+    let q = |v: f32| (v * 200.0).round() as u32;
+    let stops = [(q(0.25) | q(0.16) << 8 | q(0.5) << 16) as f32, (q(0.5) | q(0.75) << 8 | q(0.84) << 16) as f32];
+    let left = |w: f32, off: u32| packed([w, 0.0, 0.0, 0.0], [off, 0, 0, 0], 0.0);
+    let half_way = 64.0 / 127.0;
+    let smooth = |x: f32| x * x * (3.0 - 2.0 * x);
+    let cases: &[(&str, [f32; 2], [u32; 4], f32)] = &[
+        ("stops, first segment", [2.5, 50.0], left(20.0, 0x80), 0.08),
+        ("stops, second segment", [7.5, 50.0], left(20.0, 0x80), 0.33),
+        ("stops, third segment", [12.5, 50.0], left(20.0, 0x80), 0.67),
+        ("stops, last segment", [17.5, 50.0], left(20.0, 0x80), 0.92),
+        ("stops, past the width", [25.0, 50.0], left(20.0, 0x80), 1.0),
+        ("stops, outside the edge", [-1.0, 50.0], left(20.0, 0x80), 0.0),
+        ("stops, origin half way in", [2.5, 50.0], left(20.0, 0x80 | 64),
+            0.5 + 0.34 * ((2.5 + half_way * 20.0) / 20.0 - 0.5) / 0.25),
+        ("stops, origin on the hard edge", [0.25, 50.0], left(20.0, 0x80 | 127), 0.75),
+        ("stops on left and top", [7.5, 12.5], packed([20.0, 20.0, 0.0, 0.0], [0x80, 0x80, 0, 0], 0.0), 0.33 * 0.67),
+        ("stops left, smoothstep right", [87.5, 50.0], packed([100.0, 0.0, 16.0, 0.0], [0x80, 0, 0, 0], 0.0),
+            0.92 * smooth(12.5 / 16.0)),
+        ("smoothstep, origin half way in", [2.5, 50.0], left(20.0, 64), smooth((2.5 + half_way * 20.0) / 20.0)),
+        ("plain smoothstep", [5.0, 50.0], left(20.0, 0), 0.15625),
+        ("plain linear", [5.0, 50.0], left(-20.0, 0), 0.25),
+        ("rounded corner", [3.0, 3.0], packed([0.0; 4], [0; 4], 10.0), 0.5 + 10.0 - 7.0 * std::f32::consts::SQRT_2),
+    ];
+    let mut words: Vec<u32> = Vec::new();
+    for (_, p, fade, _) in cases {
+        words.extend([p[0], p[1], stops[0], stops[1], 0.0, 0.0, 100.0, 100.0].map(f32::to_bits));
+        words.extend(fade);
+    }
+    let device = &gpu.device;
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Wgsl(format!("{}\n{SHADER}", rune::render::CLIP_WGSL).into()),
+    });
+    let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None,
+    });
+    let input = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None, contents: bytemuck::cast_slice(&words), usage: wgpu::BufferUsages::STORAGE,
+    });
+    let size = (cases.len() * 4) as u64;
+    let output = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false,
+    });
+    let readback = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+    });
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: input.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 1, resource: output.as_entire_binding() },
+        ],
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.dispatch_workgroups(cases.len() as u32, 1, 1);
+    }
+    encoder.copy_buffer_to_buffer(&output, 0, &readback, 0, size);
+    gpu.queue.submit([encoder.finish()]);
+    readback.slice(..).map_async(wgpu::MapMode::Read, |r| r.expect("map the alphas"));
+    device.poll(wgpu::PollType::wait_indefinitely()).expect("the GPU finishes the dispatch");
+    let mapped = readback.slice(..).get_mapped_range().expect("read the alphas");
+    let alphas: Vec<f32> = mapped.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+    for ((name, p, _, want), got) in cases.iter().zip(alphas) {
+        assert!((got - *want).abs() <= 1e-5, "{name} at {p:?}: alpha {got}, want {want}");
+    }
+}
