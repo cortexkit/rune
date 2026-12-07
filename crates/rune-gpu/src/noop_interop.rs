@@ -34,6 +34,12 @@ mod vulkan_stubs {
     };
 
     impl NoopInstance {
+        #[cfg(target_os = "linux")]
+        #[doc(hidden)]
+        pub fn loader_free_init_error(&self) -> Option<&str> {
+            Some("loader-free Vulkan is unavailable on the noop backend")
+        }
+
         #[must_use]
         pub const fn is_direct_driver_instance(&self) -> bool {
             false

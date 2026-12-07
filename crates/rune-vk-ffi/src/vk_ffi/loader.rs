@@ -269,6 +269,19 @@ impl Entry {
             .ok_or_else(|| "missing vkGetInstanceProcAddr in libvulkan".to_owned())?;
         // SAFETY: `raw_gipa` is `PFN_vkGetInstanceProcAddr`.
         let gipa: PFN_vkGetInstanceProcAddr = unsafe { mem::transmute(raw_gipa) };
+        // SAFETY: the live Vulkan loader owns this dispatch entry point.
+        unsafe { Self::from_library(lib, gipa) }
+    }
+
+    /// Resolves Vulkan global functions from an already opened dispatch library.
+    ///
+    /// # Safety
+    /// `gipa` must be a Vulkan loader entry point or a negotiated ICD entry point
+    /// whose code is backed by `lib` and accepts null-instance global queries.
+    pub unsafe fn from_library(
+        lib: DynLib,
+        gipa: PFN_vkGetInstanceProcAddr,
+    ) -> core::result::Result<Self, String> {
         let null = InstanceHandle::null();
         // SAFETY: querying global (null-instance) entry points per Vulkan spec.
         let enum_ver = unsafe { gipa(null, c"vkEnumerateInstanceVersion".as_ptr()) }

@@ -471,6 +471,8 @@ pub use frame::stage::damage_area_pct;
 pub use frame::surface_stats::{Pacing, SurfaceCounts, SurfaceStats};
 #[cfg(feature = "full-runtime")]
 pub use gpu::backend::{GpuBackend, describe as describe_gpu};
+#[cfg(feature = "linux-vulkan-direct")]
+pub use rune_gpu::linux_vulkan_direct::{LinuxVulkanDirectError, use_linux_vulkan_without_loader};
 #[cfg(feature = "full-runtime")]
 #[cfg(target_os = "windows")]
 pub use gpu::dx12_compiler::set_dxc_path;

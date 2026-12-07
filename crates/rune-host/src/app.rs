@@ -349,6 +349,8 @@ pub struct App<S: 'static> {
 
 impl<S: 'static> App<S> {
     pub fn new(spec: AppSpec<S>) -> Self {
+        #[cfg(target_os = "linux")]
+        rune_gpu::linux_vulkan_direct::start();
         ensure_host_hooks();
         if spec.on_key.is_some() {
             rune_core::render_used::mark_layer_isolation();

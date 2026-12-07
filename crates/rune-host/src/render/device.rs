@@ -399,6 +399,18 @@ impl Gpu {
         }
     }
 
+    /// Like [`Self::instance`], but reports a loader-free Vulkan initialization failure.
+    pub fn try_instance() -> Result<rune_gpu::Instance, String> {
+        let instance = Self::instance();
+        #[cfg(target_os = "linux")]
+        if rune_gpu::linux_vulkan_direct::enabled()
+            && let Some(error) = instance.loader_free_init_error()
+        {
+            return Err(error.to_owned());
+        }
+        Ok(instance)
+    }
+
     /// `instance`, or wgpu's when the native Metal backend is only the default and lacks one of
     /// the features a compositor wants (`Compositor::features`).
     #[cfg(not(target_arch = "wasm32"))]
@@ -425,6 +437,9 @@ impl Gpu {
 
     /// Active wgpu backends honoring `RUNE_GPU_BACKEND=gl` / `gles` on Linux and Android.
     #[doc(hidden)] pub fn active_backends() -> rune_gpu::Backends {
+        if rune_gpu::linux_vulkan_direct::enabled() {
+            return rune_gpu::Backends::VULKAN;
+        }
         crate::gpu::backend::active_wgpu_backends()
     }
 
@@ -525,6 +540,14 @@ impl Gpu {
 
     /// One instance per (backends, display-handle, direct-vs-unlimited scope) for the process.
     fn wgpu_instance_on(backends: rune_gpu::Backends, unlimited_vulkan: bool) -> rune_gpu::Instance {
+        #[cfg(target_os = "linux")]
+        if rune_gpu::linux_vulkan_direct::start() {
+            // Both ordinary and unlimited requests use the same loader-free instance.
+            return policy::cached_wgpu_instance(rune_gpu::Backends::VULKAN, false, || {
+                let desc = Self::instance_descriptor(rune_gpu::Backends::VULKAN, false);
+                (rune_gpu::Instance::new(desc), false)
+            });
+        }
         #[cfg(all(target_vendor = "apple", not(any(feature = "wgpu-metal-fallback", test, feature = "test-hooks"))))]
         {
             let _ = (backends, unlimited_vulkan);

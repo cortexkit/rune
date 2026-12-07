@@ -69,6 +69,8 @@ mod pass_validate;
 pub(crate) mod present_gate;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod pick;
+#[doc(hidden)]
+pub mod linux_vulkan_direct;
 pub mod power;
 pub mod present_policy;
 pub mod purgeable;

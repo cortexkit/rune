@@ -54,6 +54,7 @@ test-shader-archives = []
 # cleanly after retiring `wgpu`, `wgpu-hal`, and `naga`.
 direct-dx12 = ["dx12-backend"]
 direct-vulkan = []
+linux-vulkan-direct = []
 direct-webgpu = []
 gles = []
 metal-ray-query = []

@@ -514,6 +514,8 @@ direct-dx12 = ["dx12-backend", "rune-gpu/direct-dx12", "rune-render-core?/direct
 # Linux and Android: opt-in direct Vulkan backend forwarder (`rune-gpu/direct-vulkan`,
 # `rune-render/direct-vulkan`).
 direct-vulkan = ["rune-gpu/direct-vulkan", "rune-render-core?/direct-vulkan", "rune-render-fx?/direct-vulkan"]
+# Use trusted system Vulkan drivers without opening the Linux loader.
+linux-vulkan-direct = ["full-runtime", "rune-gpu/linux-vulkan-direct"]
 # Runtime WGSL compiler (`rune-wgsl`) for custom or unarchived shaders across DX12, Metal,
 # and Vulkan. On by default (and implied by `metal-wgsl-compiler`); disable with
 # `default-features = false` on lean builds backed strictly by precompiled shader archives.
@@ -889,6 +891,11 @@ required-features = ["full-runtime"]
 [[test]]
 name = "integration"
 required-features = ["devtools", "desktop-shell", "text-selection", "virtual-list"]
+
+[[test]]
+name = "linux_vulkan_direct_window"
+harness = false
+required-features = ["linux-vulkan-direct", "x11"]
 
 [[test]]
 name = "rising_launch"

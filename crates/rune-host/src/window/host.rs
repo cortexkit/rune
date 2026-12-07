@@ -430,6 +430,9 @@ impl Host {
     /// `App::cpu_first` / `WindowSpec::cpu_first`.
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     #[doc(hidden)] pub fn effective_cpu_first(&self) -> crate::CpuFirst {
+        if rune_gpu::linux_vulkan_direct::enabled() {
+            return crate::CpuFirst::Off;
+        }
         self.cpu_first.effective()
     }
 

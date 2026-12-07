@@ -192,6 +192,10 @@ pub struct VulkanInstance {
 impl VulkanInstance {
     /// Loads `libvulkan` and creates a Vulkan instance.
     pub fn new(flags: InstanceFlags) -> Result<Self, VulkanError> {
+        #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+        if crate::linux_vulkan_direct::start() {
+            return crate::linux_vulkan_direct::create().map_err(VulkanError::Loader);
+        }
         // SAFETY: delegates directly to `Entry::create_instance` with Rune's `InstanceCreateInfo`.
         unsafe {
             Self::new_with_create_inner(flags, vk::API_VERSION_1_3, None, |entry, info, ver, exts| {
@@ -206,6 +210,11 @@ impl VulkanInstance {
         keep_alive: Option<Box<dyn core::any::Any + Send + Sync>>,
         create: impl FnOnce(&vk::Entry, &vk::InstanceCreateInfo, u32, vk::InstanceExtensions) -> vk::VkResult<vk::Instance>,
     ) -> Result<Self, VulkanError> {
+        if crate::linux_vulkan_direct::start() {
+            return Err(VulkanError::Unsupported(
+                "custom Vulkan instance creation is unavailable in loader-free Vulkan mode",
+            ));
+        }
         if max_api_version < vk::API_VERSION_1_0 {
             return Err(VulkanError::InvalidArgument("max_api_version must be at least Vulkan 1.0"));
         }
@@ -301,6 +310,55 @@ impl VulkanInstance {
                 entry,
             }),
         })
+    }
+
+    #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+    pub(crate) fn from_trusted_icd(
+        entry: vk::Entry,
+        session: crate::pick::vulkan_icd::DisplaySession,
+    ) -> Result<Self, String> {
+        use crate::linux_vulkan_direct::instance::{has_surface_extensions, session_name};
+
+        // SAFETY: this entry keeps the trusted Vulkan driver loaded for every query below.
+        let api_version = unsafe { entry.try_enumerate_instance_version() }
+            .map_err(|error| format!("vkEnumerateInstanceVersion: {error:?}"))?
+            .unwrap_or(vk::API_VERSION_1_0)
+            .min(vk::API_VERSION_1_3);
+        let flags = InstanceFlags::empty();
+        let available = enumerate_instance_extensions(&entry).map_err(|err| err.to_string())?;
+        let extensions = filter_desired_instance_extensions(&available, api_version, flags);
+        if !has_surface_extensions(session, &extensions) {
+            return Err(format!("missing {} surface extensions", session_name(session)));
+        }
+        let names: Vec<_> = extensions.iter().map(|name| name.as_ptr()).collect();
+        let app = vk::ApplicationInfo {
+            p_application_name: c"Rune".as_ptr(),
+            p_engine_name: c"rune-gpu".as_ptr(),
+            api_version,
+            ..Default::default()
+        };
+        let info = vk::InstanceCreateInfo {
+            p_application_info: &app,
+            enabled_extension_count: names.len() as u32,
+            pp_enabled_extension_names: names.as_ptr(),
+            ..Default::default()
+        };
+        // SAFETY: all pointers are valid across the call and the driver advertised these extensions
+        // and API version. The create info includes neither layers nor loader-specific extensions.
+        let raw = unsafe { entry.create_instance(&info, api_version, vk::InstanceExtensions::from_enabled(&extensions)) }
+            .map_err(|error| format!("vkCreateInstance: {error:?}"))?;
+        let shared = Arc::new(VulkanInstanceShared {
+            raw,
+            api_version,
+            flags,
+            enabled_extensions: extensions,
+            wayland_surface_cache: super::surface_cache::WaylandSurfaceCache::new(),
+            _direct_drivers: Vec::new(),
+            _keep_alive: None,
+            entry,
+        });
+        crate::linux_vulkan_direct::instance::check_surface_commands(&shared)?;
+        Ok(Self { shared })
     }
 
     #[must_use] pub fn api_version(&self) -> u32 { self.shared.api_version }

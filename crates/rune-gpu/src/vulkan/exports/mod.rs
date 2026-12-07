@@ -109,7 +109,7 @@ impl Instance {
         let (raw, init_error) = if desc.backends.contains(Backends::VULKAN) {
             match VulkanInstance::new(desc.flags) {
                 Ok(inst) => (Some(inst), None),
-                Err(err) if err.is_permanent_absence() => (None, None),
+                Err(err) if err.is_permanent_absence() && !crate::linux_vulkan_direct::enabled() => (None, None),
                 Err(err) => (None, Some(Arc::from(err.to_string()))),
             }
         } else {
@@ -126,6 +126,12 @@ impl Instance {
     #[must_use]
     pub fn is_current(&self) -> bool {
         self.init_error.is_none()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[doc(hidden)]
+    pub fn loader_free_init_error(&self) -> Option<&str> {
+        self.init_error.as_deref()
     }
 
     #[cfg(all(test, not(feature = "test-gpu-noop")))]
@@ -187,7 +193,7 @@ impl Instance {
         target: impl Into<SurfaceTarget<'window>>,
     ) -> Result<Surface<'window>, CreateSurfaceError> {
         let Some(inst) = &self.raw else {
-            return Err(CreateSurfaceError::from_message("Vulkan loader unavailable"));
+            return Err(CreateSurfaceError::from_message(self.init_error.as_deref().unwrap_or("Vulkan loader unavailable")));
         };
         let owned_target = target.into();
         let (display, window) = match &owned_target {
@@ -223,7 +229,7 @@ impl Instance {
         target: SurfaceTargetUnsafe,
     ) -> Result<Surface<'static>, CreateSurfaceError> {
         let Some(inst) = &self.raw else {
-            return Err(CreateSurfaceError::from_message("Vulkan loader unavailable"));
+            return Err(CreateSurfaceError::from_message(self.init_error.as_deref().unwrap_or("Vulkan loader unavailable")));
         };
         let SurfaceTargetUnsafe::RawHandle {
             raw_display_handle,

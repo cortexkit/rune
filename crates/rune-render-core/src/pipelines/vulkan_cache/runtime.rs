@@ -455,6 +455,10 @@ impl DeviceDiskCache {
     }
 
     fn open_tier_mode(adapter: &rune_gpu::Adapter, device: &rune_gpu::Device, tier: VulkanCacheTier, eager: bool) -> Option<Self> {
+        // The serialized cache is user-writable even though the ICD in this mode is trusted.
+        if rune_gpu::linux_vulkan_direct::enabled() {
+            return None;
+        }
         let env_override = pipeline_cache_env_override();
         let api_enabled = super::pipeline_cache_enabled();
         if matches!(env_override, EnvOverride::ForceOff)
