@@ -361,6 +361,8 @@ impl Gpu {
     /// letting wgpu's default handler panic the app. That handler replaces any handler set on
     /// the device before it was handed over.
     pub fn from_device(instance: wgpu::Instance, adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue) -> Gpu {
+        #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+        super::linux_vulkan_direct::start();
         Self::made(instance, adapter, device, queue, true)
     }
 

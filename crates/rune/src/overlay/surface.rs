@@ -382,6 +382,13 @@ impl OverlayCore {
                         if pool_holds {
                             *self.gpu_pool.borrow_mut() = Weak::default();
                         }
+                        let instance = match instance {
+                            Ok(instance) => instance,
+                            Err(error) => {
+                                self.fail(app, error);
+                                return None;
+                            }
+                        };
                         let (gpu, surface, configured) = match Gpu::for_surface_setup_excluding(
                             instance, excluded, first_info, err.kind, err.message, features, true, make_surface,
                             |gpu, surface| setup_surface(gpu, surface, None),

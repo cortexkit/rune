@@ -19,6 +19,11 @@ pub(crate) struct SurfaceSetupError {
 
 impl SurfaceSetupError {
     #[cfg(not(target_arch = "wasm32"))]
+    fn instance(message: String) -> Self {
+        Self { kind: rune_gpu::fallback::Failure::DeviceCreate, message }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn unsupported(message: impl Into<String>) -> Self {
         Self { kind: rune_gpu::fallback::Failure::SurfaceUnsupported, message: message.into() }
     }
@@ -104,7 +109,7 @@ impl Gpu {
         eprintln!(
             "rune: direct Vulkan driver could not draw this surface ({reason}); retrying with all installed Vulkan drivers"
         );
-        Self::wgpu_instance_unlimited()
+        Self::wgpu_instance_unlimited().unwrap_or_else(|error| panic!("{error}"))
     }
 
     /// Latches Rune's native Metal backend unavailable on this host, logs once, and returns the
@@ -112,7 +117,7 @@ impl Gpu {
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn fallback_from_native_metal(reason: &str) -> wgpu::Instance {
         crate::gpu::backend::mark_metal_unavailable(reason);
-        Self::wgpu_instance()
+        Self::try_wgpu_instance().unwrap_or_else(|error| panic!("{error}"))
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -203,7 +208,7 @@ impl Gpu {
         wanted: wgpu::Features,
         mut setup: impl FnMut(&Gpu) -> Result<T, SurfaceSetupError>,
     ) -> Result<(Gpu, T), SurfaceSetupError> {
-        let instance = Self::instance_for(wanted);
+        let instance = Self::instance_for(wanted).map_err(SurfaceSetupError::instance)?;
         let fallback = Self::instance_fallback(&instance);
         let (gpu, (), value) = Self::try_setup_on_with_fallback(
             instance,
@@ -229,7 +234,7 @@ impl Gpu {
         mut setup: impl FnMut(&Gpu, &wgpu::Surface<'w>, Option<Renderer>) -> Result<T, SurfaceSetupError>,
     ) -> Result<(Gpu, wgpu::Surface<'w>, T), SurfaceSetupError> {
         use crate::gpu::fallback::Failure;
-        let instance = Self::instance_for(wanted);
+        let instance = Self::instance_for(wanted).map_err(SurfaceSetupError::instance)?;
         let surface = make_surface(&instance)
             .map_err(|message| SurfaceSetupError { kind: Failure::SurfaceCreate, message })?;
         gpu_events::starting();
@@ -352,6 +357,7 @@ impl Gpu {
                                 let first_candidate = Self::candidate_info(0, &early.adapter, Some(&surface));
                                 let instance = Self::current_instance_or(early.instance.clone(), wanted);
                                 drop((surface, early));
+                                let instance = instance.map_err(SurfaceSetupError::instance)?;
                                 gpu_events::starting();
                                 return Self::for_surface_setup_excluding(
                                     instance,
@@ -373,12 +379,12 @@ impl Gpu {
                     (instance, surface)
                 } else {
                     drop((surface, renderer, early));
-                    let instance = Self::instance_for(wanted);
+                    let instance = Self::instance_for(wanted).map_err(SurfaceSetupError::instance)?;
                     (instance.clone(), make_surface(&instance).map_err(|m| SurfaceSetupError { kind: Failure::SurfaceCreate, message: m })?)
                 }
             }
             None => {
-                let instance = Self::instance_for(wanted);
+                let instance = Self::instance_for(wanted).map_err(SurfaceSetupError::instance)?;
                 let surface = make_surface(&instance).map_err(|m| SurfaceSetupError { kind: Failure::SurfaceCreate, message: m })?;
                 (instance, surface)
             }

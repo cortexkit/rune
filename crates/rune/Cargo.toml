@@ -126,6 +126,8 @@ dbus = ["dep:async-channel", "dep:async-executor", "dep:async-io", "dep:futures-
 # through Wayland's data-control protocol (wl-clipboard-rs: text, HTML, files and PNG images).
 # No effect on other platforms.
 x11 = ["winit/x11", "dep:x11rb", "dep:arboard"]
+# Allow an app to use trusted system Vulkan drivers without the Vulkan loader on Linux.
+linux-vulkan-direct = ["dep:ash"]
 # macOS and iOS: Rune's native Metal backend (research/34). Mac apps draw with it by default; an
 # app opts out with `App::gpu_backend(GpuBackend::Wgpu)`, or a launch with `RUNE_GPU_BACKEND=wgpu`,
 # and an app built with `default-features = false` draws with wgpu unless it adds this feature.
@@ -279,6 +281,7 @@ wgpu = { workspace = true, features = ["gles"] }
 winit = { workspace = true, features = ["android-native-activity"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+ash = { version = "0.38", default-features = false, optional = true }
 # AT-SPI over D-Bus on its own async-io thread, started only when the desktop's accessibility bus is on.
 accesskit_unix = { version = "0.24.1", optional = true }
 async-channel = { version = "2", optional = true }
@@ -366,6 +369,11 @@ harness = false
 [[test]]
 name = "gui_harness"
 harness = false
+
+[[test]]
+name = "linux_vulkan_direct_window"
+harness = false
+required-features = ["linux-vulkan-direct", "x11"]
 
 [lints]
 workspace = true

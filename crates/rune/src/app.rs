@@ -211,6 +211,8 @@ pub struct App<S: 'static> {
 
 impl<S: 'static> App<S> {
     pub fn new(spec: AppSpec<S>) -> Self {
+        #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+        crate::render::linux_vulkan_direct::start();
         let shared: Arc<Shared<S>> = Arc::default();
         shared.shortcuts.named(spec.title);
         App {
