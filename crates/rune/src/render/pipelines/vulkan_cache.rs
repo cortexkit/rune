@@ -569,7 +569,12 @@ mod runtime {
         env_allows_cache, read_cache_file, sync_cache_payload,
     };
 
-    fn disk_cache_enabled() -> bool {
+    pub(super) fn disk_cache_enabled() -> bool {
+        // Never feed user-writable cache data to a Vulkan driver in loader-free mode.
+        #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+        if crate::render::linux_vulkan_direct::start() {
+            return false;
+        }
         env_allows_cache(rune_core::env::var("RUNE_PIPELINE_CACHE").as_deref())
     }
 

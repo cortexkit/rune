@@ -351,6 +351,10 @@ impl Host {
     /// `App::cpu_first` / `WindowSpec::cpu_first`.
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     pub(in crate::window) fn effective_cpu_first(&self) -> crate::CpuFirst {
+        #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+        if crate::render::linux_vulkan_direct::start() {
+            return crate::CpuFirst::Off;
+        }
         self.cpu_first.effective()
     }
 

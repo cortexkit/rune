@@ -493,6 +493,10 @@ pub use render::RendererKind;
 pub use render::gpu_events::GpuEvent;
 pub use render::gpu_events::gpu_ready_instant;
 pub use render::gpu_events::on_gpu;
+#[cfg(feature = "linux-vulkan-direct")]
+pub use render::linux_vulkan_direct::LinuxVulkanDirectError;
+#[cfg(feature = "linux-vulkan-direct")]
+pub use render::linux_vulkan_direct::use_linux_vulkan_without_loader;
 pub use render::prewarm_gpu;
 pub use render::prewarm_gpu_on;
 pub use render::prewarm_gpu_with;

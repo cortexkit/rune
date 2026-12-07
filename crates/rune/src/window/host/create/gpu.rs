@@ -216,7 +216,7 @@ impl Host {
                                 self.app.release_compositor_gpu();
                                 *self.gpu_pool.borrow_mut() = Weak::default();
                                 let (gpu, surface, configured) = Gpu::for_surface_setup_excluding(
-                                    instance, excluded, first_info, err.kind, err.message, features, transparent, make_surface,
+                                    instance?, excluded, first_info, err.kind, err.message, features, transparent, make_surface,
                                     |gpu, surface| setup_surface(gpu, surface, None),
                                 ).map_err(format_window_setup_error)?;
                                 let gpu = Arc::new(gpu);
@@ -286,7 +286,7 @@ impl Host {
                                     drop((surface, gpu));
                                     *self.gpu_pool.borrow_mut() = Weak::default();
                                     let (gpu, surface, configured) = Gpu::for_surface_setup_excluding(
-                                        instance, excluded, first_info, err.kind, err.message, features, transparent, make_surface,
+                                        instance?, excluded, first_info, err.kind, err.message, features, transparent, make_surface,
                                         |gpu, surface| setup_surface(gpu, surface, None),
                                     ).map_err(format_window_setup_error)?;
                                     let gpu = Arc::new(gpu);
