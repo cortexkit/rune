@@ -134,6 +134,8 @@ impl Gpu {
         report_pick_failure: &mut bool,
     ) -> Result<Gpu, DisplayDeviceError> {
         use crate::gpu::fallback::{self, Candidate, Effect, Event, Failure, Policy, State};
+        #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+        crate::render::linux_vulkan_direct::start();
         // D3D12 keeps one device per adapter in a process: while a removed one is still held, a
         // new device on that adapter is the removed one again.
         #[cfg(feature = "media")] crate::native_surface::release_removed_device();
@@ -228,7 +230,8 @@ impl Gpu {
                             eprintln!("rune: {msg}");
                             pending.push((rune_core::diagnostic::DiagnosticCode::GpuDirectVulkanFallback, msg));
                             // Already holding `GPU_INIT`; build/fetch the unlimited instance directly.
-                            instance = Self::wgpu_instance_on(Self::active_backends(), true);
+                            instance = Self::wgpu_instance_on(Self::active_backends(), true)
+                                .map_err(DisplayDeviceError::Failed)?;
                             true
                         } else {
                             Self::try_linux_gl_fallback_locked(&mut instance, &mut tried_gl, &mut tried, surface.is_none() && policy == Policy::Automatic, presented)
@@ -373,7 +376,11 @@ impl Gpu {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let optional_features = optional_features | wgpu::Features::PASSTHROUGH_SHADERS;
         #[cfg(any(target_os = "android", target_os = "linux"))]
-        let optional_features = optional_features | wgpu::Features::PIPELINE_CACHE;
+        let optional_features = if Self::is_loader_free_vulkan() {
+            optional_features
+        } else {
+            optional_features | wgpu::Features::PIPELINE_CACHE
+        };
         let (required_features, experimental_features) = crate::gpu::experimental::resolve(adapter.features(), optional_features);
         let adapter_limits = adapter.limits();
         let required_limits = Self::required_device_limits_for(&adapter_limits, required_features);

@@ -80,6 +80,9 @@ fn acquire_disk_cache(
     device: &wgpu::Device,
     mode: AcquireMode,
 ) -> Option<(wgpu::PipelineCache, Arc<SaveCoordinator>)> {
+    if !super::super::vulkan_cache::runtime::persistent_cache_permitted() {
+        return None;
+    }
     let cache = for_device(device)?;
     let acquire = cache.write(|s| s.disk_cache.as_mut().map(|dc| dc.try_acquire(mode)))??;
     let (mut key, mut observed_reopen_gen) = match acquire {
@@ -90,7 +93,7 @@ fn acquire_disk_cache(
         if cache.is_evicted() {
             return None;
         }
-        let (fresh, loaded_hash) = DeviceDiskCache::reopen_handle(device, &key);
+        let (fresh, loaded_hash) = DeviceDiskCache::reopen_handle(device, &key)?;
         let mut fresh = Some(fresh);
         let res = cache.write(|s| {
             let dc = s.disk_cache.as_mut()?;

@@ -22,7 +22,7 @@ impl Gpu {
     /// display handle is registered yet (`display_gen == 0`).
     #[cfg(target_os = "linux")]
     pub(crate) fn linux_pre_display_gl_deferred() -> bool {
-        linux_display_gen() == 0 && crate::gpu::backend::linux_lazy_gl_enabled()
+        !Self::is_loader_free_vulkan() && linux_display_gen() == 0 && crate::gpu::backend::linux_lazy_gl_enabled()
     }
 
     #[cfg(target_os = "linux")]
@@ -32,7 +32,7 @@ impl Gpu {
 
     #[cfg(target_os = "linux")]
     pub(in crate::render::device) fn allow_linux_gl_for_pick(instance: &wgpu::Instance, presented: bool) -> bool {
-        crate::gpu::backend::linux_lazy_gl_enabled()
+        !Self::is_loader_free_vulkan() && crate::gpu::backend::linux_lazy_gl_enabled()
             && is_cached_vulkan_instance(instance)
             && allow_linux_lazy_gl_for_display(presented, linux_display_gen())
     }
@@ -60,7 +60,7 @@ impl Gpu {
                 |p| p.policy() == crate::gpu::fallback::Policy::Pinned,
                 |p| crate::gpu::pick::is_software_info(&p.adapter.get_info()),
                 || {
-                    let gl = Self::wgpu_instance_on(wgpu::Backends::GL, false);
+                    let gl = Self::wgpu_instance_on(wgpu::Backends::GL, false)?;
                     let picked = crate::gpu::pick::pick_quiet(&gl, None, presented)?;
                     gl_inst = Some(gl);
                     Ok(picked)
@@ -107,9 +107,10 @@ impl Gpu {
             if !allow_fallback || *tried_gl || !Self::allow_linux_gl_for_pick(instance, presented) {
                 return false;
             }
+            let Ok(gl) = Self::wgpu_instance_on(wgpu::Backends::GL, false) else { return false };
             *tried_gl = true;
             tried.clear();
-            *instance = Self::wgpu_instance_on(wgpu::Backends::GL, false);
+            *instance = gl;
             true
         }
         #[cfg(not(target_os = "linux"))]
@@ -128,7 +129,7 @@ impl Gpu {
         kind: crate::gpu::fallback::Failure,
     ) -> Option<InstanceFallback> {
         use crate::gpu::fallback::Failure;
-        if can_switch_gl
+        if !Self::is_loader_free_vulkan() && can_switch_gl
             && allow_widen
             && matches!(
                 kind,
@@ -170,7 +171,7 @@ impl Gpu {
         {
             use crate::gpu::fallback::{self, Failure, LazyGlChoice, Policy};
             let surf = surface.as_ref().and_then(&surface_ref);
-            let allow_gl = !*tried_linux_gl
+            let allow_gl = !Self::is_loader_free_vulkan() && !*tried_linux_gl
                 && crate::gpu::backend::linux_lazy_gl_enabled()
                 && is_cached_vulkan_instance(instance)
                 && !Self::is_direct_driver_instance(instance);

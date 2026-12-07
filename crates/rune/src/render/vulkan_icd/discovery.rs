@@ -239,7 +239,7 @@ fn manifest_matches_prefixes(file_name: &str, prefixes: &[&str]) -> bool {
 
 /// Reads at most `MAX_MANIFEST_BYTES` from a regular file. Returns `None` if the file cannot
 /// be opened, is not a regular file, or exceeds `MAX_MANIFEST_BYTES`.
-fn read_bounded_manifest(path: &Path) -> Option<Vec<u8>> {
+pub(in crate::render) fn read_bounded_manifest(path: &Path) -> Option<Vec<u8>> {
     let file = std::fs::File::open(path).ok()?;
     let meta = file.metadata().ok()?;
     if !meta.is_file() || meta.len() > MAX_MANIFEST_BYTES {

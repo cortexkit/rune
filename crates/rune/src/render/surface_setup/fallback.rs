@@ -85,6 +85,7 @@ impl Gpu {
                                 let first_candidate = Self::candidate_info(0, &early.adapter, Some(&surface));
                                 let instance = Self::current_instance_or(early.instance.clone(), wanted);
                                 drop((surface, early));
+                                let instance = instance.map_err(SurfaceSetupError::instance)?;
                                 gpu_events::starting();
                                 return Self::for_surface_setup_excluding(
                                     instance,
@@ -106,12 +107,12 @@ impl Gpu {
                     (instance, surface)
                 } else {
                     drop((surface, renderer, early));
-                    let instance = Self::instance_for(wanted);
+                    let instance = Self::instance_for(wanted).map_err(SurfaceSetupError::instance)?;
                     (instance.clone(), make_surface(&instance).map_err(|m| SurfaceSetupError { kind: Failure::SurfaceCreate, message: m })?)
                 }
             }
             None => {
-                let instance = Self::instance_for(wanted);
+                let instance = Self::instance_for(wanted).map_err(SurfaceSetupError::instance)?;
                 let surface = make_surface(&instance).map_err(|m| SurfaceSetupError { kind: Failure::SurfaceCreate, message: m })?;
                 (instance, surface)
             }
@@ -222,7 +223,7 @@ impl Gpu {
                         crate::gpu::health::instance_is_current(&instance),
                     ) {
                         refreshed_stale = true;
-                        instance = Self::instance_for(wanted);
+                        instance = Self::instance_for(wanted).map_err(SurfaceSetupError::instance)?;
                         surface = make_surface(&instance).map_err(|message| {
                             SurfaceSetupError { kind: Failure::SurfaceCreate, message }
                         })?;
@@ -277,7 +278,7 @@ impl Gpu {
             ) {
                 refreshed_stale = true;
                 drop(kept_surface);
-                instance = Self::instance_for(wanted);
+                instance = Self::instance_for(wanted).map_err(SurfaceSetupError::instance)?;
                 surface = make_surface(&instance).map_err(|message| {
                     SurfaceSetupError { kind: Failure::SurfaceCreate, message }
                 })?;

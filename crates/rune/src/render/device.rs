@@ -108,6 +108,8 @@ impl Gpu {
         device: wgpu::Device,
         queue: wgpu::Queue,
     ) -> Result<Gpu, String> {
+        #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+        super::linux_vulkan_direct::start();
         super::gpu_loss::validate_wgpu_device(&adapter, &device)?;
         Ok(Self::made(instance, adapter, device, queue, true))
     }
@@ -188,6 +190,10 @@ impl Gpu {
     pub(crate) fn is_direct_driver_instance(instance: &wgpu::Instance) -> bool {
         #[cfg(target_os = "linux")]
         {
+            #[cfg(feature = "linux-vulkan-direct")]
+            if super::linux_vulkan_direct::start() {
+                return false;
+            }
             super::vulkan_icd::is_direct_driver_instance(instance)
         }
         #[cfg(not(target_os = "linux"))]
@@ -203,9 +209,10 @@ impl Gpu {
     }
 
     /// Returns a clone of Rune's persistent per-device Vulkan `wgpu::PipelineCache` when
-    /// available (Android and Linux desktop Vulkan devices with `wgpu::Features::PIPELINE_CACHE`),
-    /// so companion renderers such as `rune-fx` can share it. Call [`Self::note_pipeline_compiled`]
-    /// or [`Self::flush_pipeline_cache`] after companion pipelines compile into it.
+    /// available, so companion renderers such as `rune-fx` can share it. The cache is available on
+    /// Android and Linux desktop Vulkan devices with `wgpu::Features::PIPELINE_CACHE`, except in
+    /// loader-free mode. Call [`Self::note_pipeline_compiled`] or [`Self::flush_pipeline_cache`]
+    /// after companion pipelines compile into it.
     pub fn pipeline_cache(&self) -> Option<wgpu::PipelineCache> {
         super::pipelines::cache::wgpu_pipeline_cache(&self.device)
     }
@@ -224,6 +231,9 @@ impl Gpu {
         super::pipelines::cache::flush_pipeline_cache_async(&self.device);
     }
 
+    /// Create a headless GPU, panicking if GPU initialization fails, including if loader-free
+    /// Vulkan is enabled and no system Vulkan driver qualifies. Use [`Self::try_instance`] and
+    /// [`Self::try_new`] to handle initialization errors.
     pub fn headless() -> Gpu {
         Self::new(Self::instance(), None)
     }
@@ -260,7 +270,7 @@ impl Gpu {
         static PROBE: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
         let mut failure = None;
         let res = PROBE.get_or_init(|| {
-            let mut instance = Self::instance();
+            let mut instance = Self::try_instance()?;
             let _serial = GPU_INIT.lock().unwrap_or_else(|e| e.into_inner());
             Self::pick_quiet_with_linux_gl_locked(&mut instance, None, false, false)
                 .map(|_| ())
@@ -334,22 +344,30 @@ impl Gpu {
     /// validation pipeline wgpu would build for them costs every device a shader compile (about
     /// 40 ms on a Mac's first launch after an install or update). Indirect draws a compositor
     /// records on Rune's device still work; wgpu just doesn't check their argument buffers.
+    /// Panics if loader-free Vulkan was enabled and no system ICD qualifies. Use
+    /// [`Self::try_instance`] to handle that error instead.
     pub fn instance() -> wgpu::Instance {
+        Self::try_instance().unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    /// Like [`Self::instance`], but returns an initialization error if loader-free Vulkan is
+    /// enabled and no trusted driver can serve the session.
+    pub fn try_instance() -> Result<wgpu::Instance, String> {
         #[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
-        if crate::gpu::metal::enabled() { return crate::gpu::metal::instance(); }
-        Self::wgpu_instance()
+        if crate::gpu::metal::enabled() { return Ok(crate::gpu::metal::instance()); }
+        Self::try_wgpu_instance()
     }
 
     /// `instance`, or wgpu's when the native Metal backend is only the default and lacks one of
     /// the features a compositor wants (`Compositor::features`).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn instance_for(wanted: wgpu::Features) -> wgpu::Instance {
-        if crate::gpu::backend::wgpu_for(wanted) { Self::wgpu_instance() } else { Self::instance() }
+    pub(crate) fn instance_for(wanted: wgpu::Features) -> Result<wgpu::Instance, String> {
+        if crate::gpu::backend::wgpu_for(wanted) { Self::try_wgpu_instance() } else { Self::try_instance() }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn current_instance_or(instance: wgpu::Instance, wanted: wgpu::Features) -> wgpu::Instance {
-        if crate::gpu::health::instance_is_current(&instance) { instance } else { Self::instance_for(wanted) }
+    pub(crate) fn current_instance_or(instance: wgpu::Instance, wanted: wgpu::Features) -> Result<wgpu::Instance, String> {
+        if crate::gpu::health::instance_is_current(&instance) { Ok(instance) } else { Self::instance_for(wanted) }
     }
 
     /// The default wgpu backends for this target: DX12 alone on Windows, all backends elsewhere.
@@ -360,14 +378,24 @@ impl Gpu {
 
     /// Active wgpu backends honoring `RUNE_GPU_BACKEND=gl` / `gles` on Linux and Android.
     pub(crate) fn active_backends() -> wgpu::Backends {
+        if Self::is_loader_free_vulkan() {
+            return wgpu::Backends::VULKAN;
+        }
         crate::gpu::backend::active_wgpu_backends()
+    }
+
+    pub(in crate::render) fn is_loader_free_vulkan() -> bool {
+        #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+        { super::linux_vulkan_direct::start() }
+        #[cfg(not(all(target_os = "linux", feature = "linux-vulkan-direct")))]
+        { false }
     }
 
     /// wgpu's own backends: DX12 alone on Windows (direct composition transparency, avoiding
     /// broken vendor Vulkan ICDs, Hex #662; WARP covers hardware-less hosts), Vulkan-only on Linux
     /// by default so healthy Vulkan hosts never load `libEGL` (with lazy GL fallback or explicit
     /// `RUNE_GPU_BACKEND=gl`), and active backends elsewhere.
-    pub(crate) fn wgpu_instance() -> wgpu::Instance {
+    pub(crate) fn try_wgpu_instance() -> Result<wgpu::Instance, String> {
         #[cfg(target_os = "windows")]
         let instance = {
             // Windows uses DX12 exclusively (`active_backends() == Backends::DX12`), so instance
@@ -395,12 +423,19 @@ impl Gpu {
     #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn wgpu_instance_for(backends: wgpu::Backends) -> wgpu::Instance {
         let _serial = GPU_INIT.lock().unwrap_or_else(|e| e.into_inner());
-        Self::wgpu_instance_on(backends, false)
+        Self::wgpu_instance_on(backends, false).unwrap_or_else(|error| panic!("{error}"))
     }
 
-    /// An unlimited wgpu instance with every installed Vulkan driver and GL fallback loaded.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub(crate) fn wgpu_instance() -> wgpu::Instance {
+        Self::try_wgpu_instance().unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    /// With the Linux loader, an instance with every installed Vulkan driver loaded (used when
+    /// `VK_LUNARG_direct_driver_loading` could not serve a device or surface). In loader-free
+    /// mode and on non-Linux platforms, identical to `try_wgpu_instance`.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn wgpu_instance_unlimited() -> wgpu::Instance {
+    pub(super) fn wgpu_instance_unlimited() -> Result<wgpu::Instance, String> {
         #[cfg(target_os = "linux")]
         {
             let _serial = GPU_INIT.lock().unwrap_or_else(|e| e.into_inner());
@@ -408,15 +443,19 @@ impl Gpu {
         }
         #[cfg(not(target_os = "linux"))]
         {
-            Self::wgpu_instance()
+            Self::try_wgpu_instance()
         }
     }
 
     /// One instance per (backends, display-handle, direct-vs-unlimited scope) for the process.
-    fn wgpu_instance_on(backends: wgpu::Backends, unlimited_vulkan: bool) -> wgpu::Instance {
+    fn wgpu_instance_on(backends: wgpu::Backends, unlimited_vulkan: bool) -> Result<wgpu::Instance, String> {
+        #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+        if super::linux_vulkan_direct::start() {
+            return super::linux_vulkan_direct::wgpu_instance();
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            policy::cached_wgpu_instance(backends, unlimited_vulkan, || Self::new_wgpu_instance(backends, unlimited_vulkan))
+            Ok(policy::cached_wgpu_instance(backends, unlimited_vulkan, || Self::new_wgpu_instance(backends, unlimited_vulkan)))
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -426,7 +465,7 @@ impl Gpu {
             thread_local! {
                 static MADE: std::cell::RefCell<Vec<(wgpu::Backends, wgpu::Instance)>> = const { std::cell::RefCell::new(Vec::new()) };
             }
-            MADE.with(|made| {
+            Ok(MADE.with(|made| {
                 let mut made = made.borrow_mut();
                 if let Some((_, instance)) = made.iter().find(|(b, _)| *b == backends) {
                     return instance.clone();
@@ -434,7 +473,7 @@ impl Gpu {
                 let (instance, _) = Self::new_wgpu_instance(backends, false);
                 made.push((backends, instance.clone()));
                 instance
-            })
+            }))
         }
     }
 

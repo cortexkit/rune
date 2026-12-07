@@ -21,7 +21,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-mod discovery;
+pub(super) mod discovery;
 
 #[cfg(test)]
 use discovery::{

@@ -916,3 +916,29 @@ fn set_pipeline_cache_parked_gpu_invalidation_respects_platform_and_env_override
         );
     }
 }
+#[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+#[test]
+fn linux_vulkan_direct_disables_pipeline_cache_even_when_enabled() {
+    // The opt-in is process-wide; leave every other test's GPU mode untouched.
+    const CHILD: &str = "RUNE_TEST_DIRECT_PIPELINE_CACHE_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        assert!(super::runtime::disk_cache_enabled(), "the child must force caching on");
+        crate::use_linux_vulkan_without_loader().unwrap();
+        assert!(!super::runtime::disk_cache_enabled(), "loader-free Vulkan enabled the pipeline cache");
+        return;
+    }
+    let suite = module_path!().split_once("::").unwrap().1;
+    let test = format!("{suite}::linux_vulkan_direct_disables_pipeline_cache_even_when_enabled");
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &test])
+        .env(CHILD, "1")
+        .env("RUNE_PIPELINE_CACHE", "on")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed;"),
+        "loader-free cache policy child failed:\n{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+}

@@ -124,6 +124,8 @@ pub(super) fn warm_with_owner(
     owner: Option<Arc<GpuLossLatch>>,
     prepare: Option<PrepareFn>,
 ) {
+    #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+    super::linux_vulkan_direct::start();
     if owner.as_ref().is_some_and(|l| l.is_failed()) {
         return;
     }
@@ -347,7 +349,8 @@ fn make_owned(
     let instance = Gpu::instance_for(features);
     if SLOT.is_stopped() { return BuildOutcome::Failed; }
     let gpu = match adapter_probe::classify_display_device(
-        Gpu::try_for_display_with_requirement(instance, features, probe_hardware_only),
+        instance.map_err(super::device::DisplayDeviceError::Failed)
+            .and_then(|instance| Gpu::try_for_display_with_requirement(instance, features, probe_hardware_only)),
         hardware_only,
         linux_pre_display,
     ) {

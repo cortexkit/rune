@@ -11,6 +11,35 @@ use super::{
     should_open_disk_cache, step_cache_handle, sync_cache_payload,
 };
 
+#[cfg(target_os = "linux")]
+static PERSISTENT_CACHE_FORBIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Irreversibly disables persisted Vulkan pipeline data. Call before initializing a GPU.
+#[cfg(target_os = "linux")]
+#[doc(hidden)]
+pub fn forbid_persistent_cache() {
+    PERSISTENT_CACHE_FORBIDDEN.store(true, std::sync::atomic::Ordering::Release);
+}
+
+pub(crate) fn persistent_cache_permitted() -> bool {
+    #[cfg(target_os = "linux")]
+    { !PERSISTENT_CACHE_FORBIDDEN.load(std::sync::atomic::Ordering::Acquire) }
+    #[cfg(target_os = "android")]
+    { true }
+}
+
+/// Whether process policy permits a persistent Vulkan cache, before adapter-specific checks.
+#[doc(hidden)]
+pub fn disk_cache_enabled() -> bool {
+    // The host's hard veto takes precedence over even an explicit environment opt-in.
+    persistent_cache_permitted()
+        && match pipeline_cache_env_override() {
+            EnvOverride::ForceOn => true,
+            EnvOverride::ForceOff => false,
+            EnvOverride::Default => super::pipeline_cache_enabled(),
+        }
+}
+
 fn pipeline_cache_env_override() -> EnvOverride {
     static OVERRIDE: OnceLock<EnvOverride> = OnceLock::new();
     *OVERRIDE
@@ -190,13 +219,11 @@ impl DeviceDiskCache {
     /// `set_pipeline_cache(false)`, or on Linux proprietary NVIDIA where the driver's own shader
     /// disk cache already persists compiled binaries without pinning ~12.4 MiB per warm start.
     pub fn open(adapter: &wgpu::Adapter, device: &wgpu::Device) -> Option<Self> {
-        let env_override = pipeline_cache_env_override();
-        let api_enabled = super::pipeline_cache_enabled();
-        if matches!(env_override, EnvOverride::ForceOff)
-            || (matches!(env_override, EnvOverride::Default) && !api_enabled)
-        {
+        if !disk_cache_enabled() {
             return None;
         }
+        let env_override = pipeline_cache_env_override();
+        let api_enabled = super::pipeline_cache_enabled();
         let info = adapter.get_info();
         if info.backend != wgpu::Backend::Vulkan
             || !device.features().contains(wgpu::Features::PIPELINE_CACHE)
@@ -229,7 +256,7 @@ impl DeviceDiskCache {
             shader_fingerprint: current_shader_fingerprint(),
             app_id: current_app_identity(),
         });
-        let (cache, initial_hash) = Self::reopen_handle(device, &key);
+        let (cache, initial_hash) = Self::reopen_handle(device, &key)?;
         Some(Self {
             handle: CacheHandleState::Open(cache),
             key,
@@ -238,20 +265,23 @@ impl DeviceDiskCache {
     }
 
     /// Loads `vk-*.bin` (if valid) and opens a fresh `wgpu::PipelineCache` outside all locks.
-    pub fn reopen_handle(
+    pub(crate) fn reopen_handle(
         device: &wgpu::Device,
         key: &[u8; 32],
-    ) -> (wgpu::PipelineCache, Option<[u8; 32]>) {
+    ) -> Option<(wgpu::PipelineCache, Option<[u8; 32]>)> {
+        if !persistent_cache_permitted() {
+            return None;
+        }
         let loaded = platform_cache_dir()
             .and_then(|dir| read_cache_file(&cache_file_path_in_dir(&dir, key), key));
         let (initial_data, initial_hash) = match loaded {
             Some((bytes, hash)) => (Some(bytes), Some(hash)),
             None => (None, None),
         };
-        (
+        Some((
             create_wgpu_pipeline_cache(device, initial_data.as_deref()),
             initial_hash,
-        )
+        ))
     }
 
     /// Attempts to acquire the live `wgpu::PipelineCache` handle; returns `Err((key, reopen_gen))`
@@ -403,7 +433,8 @@ impl DeviceDiskCache {
         snapshot: impl Fn() -> Option<Vec<u8>> + Send + Sync + 'static,
         on_release: impl Fn(u64) + Send + Sync + 'static,
     ) {
-        let cache_dir = (!matches!(pipeline_cache_env_override(), EnvOverride::ForceOff))
+        let cache_dir = (persistent_cache_permitted()
+            && !matches!(pipeline_cache_env_override(), EnvOverride::ForceOff))
             .then(platform_cache_dir)
             .flatten();
         let Some(dir) = cache_dir else {

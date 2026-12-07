@@ -12,6 +12,8 @@ use crate::text::Atlas;
 mod device;
 mod facade;
 mod gpu_loss;
+#[cfg(feature = "linux-vulkan-direct")]
+pub(crate) mod linux_vulkan_direct;
 pub(crate) mod loss_latch;
 mod offscreen;
 #[cfg(target_os = "macos")]

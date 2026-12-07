@@ -39,8 +39,7 @@ fn apply_gpu_experimental_features_chooses_before_invalidating_and_skips_when_un
 
 fn try_headless_with_ray_query() -> Option<Gpu> {
     let wanted = wgpu::Features::EXPERIMENTAL_RAY_QUERY;
-    let instance = Gpu::instance_for(wanted);
-    match Gpu::try_with_features(instance, None, wanted) {
+    match Gpu::instance_for(wanted).and_then(|instance| Gpu::try_with_features(instance, None, wanted)) {
         Ok(gpu) => Some(gpu),
         Err(error) => {
             crate::gpu::skip_test_without_gpu(&error);

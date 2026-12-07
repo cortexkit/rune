@@ -297,6 +297,8 @@ pub use quit::{
     session_ending,
 };
 pub use render::gpu_events::{GpuEvent, gpu_ready_instant, on_gpu};
+#[cfg(feature = "linux-vulkan-direct")]
+pub use render::linux_vulkan_direct::{LinuxVulkanDirectError, use_linux_vulkan_without_loader};
 pub use render::{
     ELEMENT_SHADER_PRELUDE_WGSL, Gpu, GpuLossPolicy, GpuResourceBytes, GpuResourceClass,
     GpuResourceKind, GpuResourceUsage, MAX_BACKDROP_BLURS, PrewarmEffects, RenderTier, RendererKind,

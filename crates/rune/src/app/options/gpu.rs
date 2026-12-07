@@ -118,8 +118,9 @@ impl<S: 'static> App<S> {
     ///
     /// Pass `false` to opt out of Rune's persistent Vulkan pipeline cache entirely (for example
     /// in memory-constrained long-running apps that prefer zero disk-cache I/O or driver cache
-    /// overhead). Explicit `RUNE_PIPELINE_CACHE=on` or `RUNE_PIPELINE_CACHE=off` always overrides
-    /// this setting. On Android and Linux (when not overridden by `RUNE_PIPELINE_CACHE`),
+    /// overhead). Explicit `RUNE_PIPELINE_CACHE=on` or `RUNE_PIPELINE_CACHE=off` overrides this
+    /// setting, but loader-free Linux Vulkan never uses the persistent cache. On Android and
+    /// ordinary Linux Vulkan (when not overridden by `RUNE_PIPELINE_CACHE`),
     /// discards any prewarmed or parked GPU built under the previous setting; ignored on macOS,
     /// Windows, non-Vulkan backends, and the web.
     ///

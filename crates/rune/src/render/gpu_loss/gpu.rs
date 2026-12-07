@@ -18,6 +18,8 @@ impl Gpu {
     /// under `cfg(test)` nothing logs so Rune's own tests see wgpu's panic.
     pub(crate) fn made(instance: wgpu::Instance, adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue,
         draws_surfaces: bool) -> Gpu {
+        #[cfg(all(target_os = "linux", feature = "linux-vulkan-direct"))]
+        super::super::linux_vulkan_direct::start();
         let info = adapter.get_info();
         let backend = info.backend;
         #[cfg(not(target_arch = "wasm32"))]
