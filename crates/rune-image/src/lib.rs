@@ -53,6 +53,8 @@ pub use cache::RgbaError;
 #[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
 #[doc(hidden)]
 pub use decode::png_rgba_bytes;
+#[cfg(not(target_arch = "wasm32"))]
+pub use decode::{FullRgba, decode_full_rgba};
 #[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
 pub use decode::png_rgba8;
 pub use freedesktop::themed_icon_rgba;
