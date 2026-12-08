@@ -1,0 +1,1 @@
+- Shared windows can install their own compositor with `SharedWindowSpec::compositor`, in native windows and headless renders.

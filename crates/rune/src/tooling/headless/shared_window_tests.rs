@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
+use crate::compose::{Compositor, Frame};
 use crate::runtime::{Env, HostRuntime, Runtime, SharedState, SharedWindowDefaults, shared_runtime_for_spec};
 use crate::{
     App, AppSpec, Color, Cx, El, Key, KeyEvent, Mods, SharedWindowSpec, Spring, TextEdit, TextStyle,
@@ -544,6 +545,76 @@ fn shared_window_virtual_desktop_syncs_and_closes_cleanly() {
     assert!(px_b[2] > 240 && px_b[0] < 15 && px_b[1] < 15, "Window B reflects Window A's mutation: {px_b:?}");
 
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+fn shared_compositor_app(renders: Arc<AtomicUsize>) -> App<()> {
+    struct Probe(Arc<AtomicUsize>);
+
+    impl Compositor<()> for Probe {
+        fn render(&mut self, frame: &mut Frame<'_, ()>) {
+            assert!(frame.rt.find("composed-view").is_some(), "compositor sees its own window's view");
+            self.0.fetch_add(1, Ordering::Relaxed);
+            frame.draw_ui();
+        }
+    }
+
+    fn options(x: i32) -> WindowOptions {
+        WindowOptions { borderless: true, position: Some((x, 32)), ..Default::default() }
+    }
+
+    let size = (64.0, 48.0);
+    let mut app = App::new(AppSpec::new("Main", size, || (), |_, _| el())).window_options(options(16));
+    let _ = app.shared_window(
+        SharedWindowSpec::new("composed", "Composed", size, |_, _| {
+            el().key("composed-view").w_full().h_full().fill(GREEN)
+        })
+        .options(options(112))
+        .compositor(Probe(renders)),
+    );
+    let _ = app.shared_window(
+        SharedWindowSpec::new("plain", "Plain", size, |_, _| el().w_full().h_full().fill(RED))
+            .options(options(224)),
+    );
+    app
+}
+
+#[test]
+fn shared_window_virtual_desktop_renders_with_its_own_compositor() {
+    if !crate::render::Gpu::test_adapter_available() { return; }
+    let _turn = crate::tooling::headless_run::test_turn();
+    let dir = tmp_dir("desktop-compositor");
+    let backdrop = dir.join("backdrop.png");
+    let snap = dir.join("desktop.png");
+    ::image::RgbaImage::from_pixel(320, 112, ::image::Rgba([0, 0, 0, 255])).save(&backdrop).unwrap();
+
+    let renders = Arc::new(AtomicUsize::new(0));
+    let args = ["--desktop", backdrop.to_str().unwrap(), "--at", "0.10", "--scale", "1", "--snap", snap.to_str().unwrap()];
+    shared_compositor_app(renders.clone()).args(args.map(String::from)).try_run().unwrap();
+
+    let out = ::image::open(&snap).unwrap().into_rgba8();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(renders.load(Ordering::Relaxed) > 1, "shared compositor must render multiple desktop frames");
+    let composed = out.get_pixel(144, 56).0;
+    let plain = out.get_pixel(256, 56).0;
+    assert!(composed[1] > 240 && composed[0] < 15 && composed[2] < 15, "composed window is green: {composed:?}");
+    assert!(plain[0] > 240 && plain[1] < 15 && plain[2] < 15, "window without a compositor is red: {plain:?}");
+}
+
+#[test]
+fn shared_window_headless_snapshot_uses_its_own_compositor() {
+    if !crate::render::Gpu::test_adapter_available() { return; }
+    let _turn = crate::tooling::headless_run::test_turn();
+    let dir = tmp_dir("headless-compositor");
+    let snap = dir.join("composed.png");
+    let renders = Arc::new(AtomicUsize::new(0));
+    let args = ["--window", "composed", "--scale", "1", "--snap", snap.to_str().unwrap()];
+    shared_compositor_app(renders.clone()).args(args.map(String::from)).try_run().unwrap();
+
+    let out = ::image::open(&snap).unwrap().into_rgba8();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(renders.load(Ordering::Relaxed) > 0, "shared compositor must render the headless snapshot");
+    let composed = out.get_pixel(32, 24).0;
+    assert!(composed[1] > 240 && composed[0] < 15 && composed[2] < 15, "composed window is green: {composed:?}");
 }
 
 #[test]
