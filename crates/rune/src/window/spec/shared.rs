@@ -24,6 +24,8 @@ pub struct SharedWindowSpec<S: 'static> {
     pub(crate) size: (f32, f32),
     pub(crate) min_size: Option<(f32, f32)>,
     pub(crate) view: fn(&S, &mut Cx<S>) -> El,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) compositor: Option<Box<dyn crate::compose::Compositor<S> + Send>>,
     pub(crate) poll: Option<fn(&mut S, f64, &mut Tx) -> bool>,
     pub(crate) on_key: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
     pub(crate) on_key_capture: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
@@ -97,6 +99,7 @@ impl<S: 'static> SharedWindowSpec<S> {
             size,
             min_size: None,
             view,
+            compositor: None,
             poll: None,
             on_key: None,
             on_key_capture: None,
@@ -157,6 +160,13 @@ impl<S: 'static> SharedWindowSpec<S> {
     /// Sets this window's logical minimum content size.
     pub fn min_size(mut self, size: (f32, f32)) -> Self {
         self.min_size = Some(size);
+        self
+    }
+
+    /// Draws this window's frames, including headless renders, through its own compositor.
+    /// The compositor must be `Send` so an [`AppHandle`](crate::AppHandle) can open the window from another thread.
+    pub fn compositor(mut self, compositor: impl crate::compose::Compositor<S> + Send + 'static) -> Self {
+        self.compositor = Some(Box::new(compositor));
         self
     }
 

@@ -53,7 +53,7 @@ impl Window {
             rt: HostRuntime::Shared(shared_rt),
             shared,
             shared_defaults: Some(defaults),
-            comp: None,
+            comp: spec.compositor.map(|c| c as _),
             on_close_request: spec.on_close_request,
             on_quit_request: None,
             on_close: spec.on_close,

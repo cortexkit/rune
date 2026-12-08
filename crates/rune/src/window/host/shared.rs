@@ -128,6 +128,7 @@ impl Host {
         let SharedWindowSpec {
             size,
             min_size,
+            compositor,
             on_close_request,
             on_close,
             options,
@@ -189,7 +190,7 @@ impl Host {
             shared,
             shared_waker: prepared.waker.clone(),
             shared_defaults: Some(defaults.clone()),
-            comp: None,
+            comp: compositor.map(|c| c as _),
             on_frame_drawn,
             on_close_request,
             on_quit_request: None,
