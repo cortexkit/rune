@@ -1,0 +1,1 @@
+- **Windows: explicit scroll fade stops interpolate on D3D12's software adapter (WARP).** The clip shader now evaluates each stop segment without a loop, so WARP no longer renders a stepped fade in place of a smooth piecewise-linear ramp.
