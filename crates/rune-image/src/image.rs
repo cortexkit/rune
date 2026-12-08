@@ -462,6 +462,8 @@ pub(crate) enum Input {
     EncodedScaledLimited(Arc<[u8]>, u32, Box<ImageLimits>),
     EncodedResized(Box<(Arc<[u8]>, ResizeTarget, ImageLimits)>),
     Rgba(u32, u32, Arc<[u8]>),
+    /// Straight-alpha RGBA8 in a caller-supplied gamut.
+    RgbaGamut(u32, u32, Arc<[u8]>, ColorGamut),
     AnimatedRgba(Box<(crate::AnimatedRgba, ImageLimits, AnimatedRgbaDecodeFn)>),
     Blocks(Box<crate::Blocks>),
     Icon(
@@ -550,6 +552,7 @@ impl Input {
                 decode_alive(EncodedBytes::Shared(bytes), Some(target), limits, fonts, alive).map(|r| r.map_err(DecodeFailure::from))
             }
             Input::Rgba(w, h, bytes) => mip_chain_with_options_alive(w, h, &bytes, None, ColorGamut::Srgb, true, alive).map(|r| r.map_err(DecodeFailure::from)),
+            Input::RgbaGamut(w, h, bytes, gamut) => mip_chain_with_options_alive(w, h, &bytes, None, gamut, true, alive).map(|r| r.map_err(DecodeFailure::from)),
             Input::AnimatedRgba(job) => {
                 let (anim, limits, run) = *job;
                 run(anim, limits, alive).map(|r| r.map_err(DecodeFailure::from))
@@ -592,6 +595,7 @@ impl Input {
                 decode_alive(EncodedBytes::Shared(bytes), Some(target), limits, fonts, alive).map(wrap)
             }
             Input::Rgba(w, h, bytes) => mip_chain_with_options_alive(w, h, &bytes, None, ColorGamut::Srgb, true, alive).map(wrap),
+            Input::RgbaGamut(w, h, bytes, gamut) => mip_chain_with_options_alive(w, h, &bytes, None, gamut, true, alive).map(wrap),
             Input::AnimatedRgba(job) => {
                 let (anim, limits, run) = *job;
                 run(anim, limits, alive).map(wrap)

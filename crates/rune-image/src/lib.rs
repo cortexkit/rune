@@ -366,6 +366,8 @@ pub use decode::png_rgba_bytes;
 #[cfg(feature = "png")]
 #[doc(hidden)]
 pub use decode::png_rgba_bytes_srgb;
+#[cfg(all(feature = "runtime", not(target_arch = "wasm32")))]
+pub use decode::{FullRgba, decode_full_rgba};
 #[cfg(feature = "png")]
 pub use decode::png_rgba8;
 #[cfg(feature = "png")]

@@ -790,6 +790,38 @@ fn over_budget() -> ImageError {
     ImageError("image exceeds pixel budget".into())
 }
 
+/// A full-size still raster decoded as straight-alpha RGBA8, with rows top first.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Debug)]
+pub struct FullRgba {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    pub gamut: ColorGamut,
+}
+
+/// Decodes a still raster at full size, following the still decoder's orientation and gamut rules.
+/// For an animated raster format, decodes only the still frame. SVG, ICNS, AVIF and JPEG XL are
+/// not supported by this entry point.
+///
+/// The dimensions, pixel count and allocation must fit `limits`' source budgets. Unlike
+/// [`crate::ImageCache::load`], this does not impose a GPU texture size limit; callers can cut the
+/// result into tiles and pass them to [`crate::ImageCache::rgba_in_gamut`].
+#[cfg(not(target_arch = "wasm32"))]
+pub fn decode_full_rgba(bytes: &[u8], limits: ImageLimits) -> Result<FullRgba, ImageError> {
+    if bytes.len() as u64 > limits.max_encoded_bytes() {
+        return Err(ImageError("encoded image exceeds byte budget".into()));
+    }
+    #[cfg(any(feature = "png", feature = "jpeg", feature = "gif", feature = "webp", feature = "bmp", feature = "ico", feature = "exr"))]
+    {
+        let still = decode_still_raster_alive(bytes, limits.for_source_decode(), None, &|| true)
+            .expect("an uncancelled decode returns a result")?;
+        Ok(FullRgba { width: still.width, height: still.height, rgba: still.rgba, gamut: still.gamut })
+    }
+    #[cfg(not(any(feature = "png", feature = "jpeg", feature = "gif", feature = "webp", feature = "bmp", feature = "ico", feature = "exr")))]
+    Err(ImageError("no still raster codecs are enabled".into()))
+}
+
 pub(crate) fn icns_png_with_limits(bytes: &[u8], limits: ImageLimits) -> Result<&[u8], ImageError> {
     let invalid = || ImageError("invalid ICNS container or no supported PNG representation".into());
     let len = u32::from_be_bytes(bytes.get(4..8).ok_or_else(invalid)?.try_into().unwrap()) as usize;

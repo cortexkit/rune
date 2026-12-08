@@ -6,6 +6,33 @@ use super::*;
 
 use crate::decode::decode_with_limits_alive;
 
+#[cfg(all(not(target_arch = "wasm32"), feature = "png"))]
+#[test]
+fn decode_full_rgba_takes_a_picture_past_the_load_ceiling_within_its_source_budget() {
+    let png = crate::test_fixtures::encode_png_solid(64, 9000, [10, 20, 30, 255]);
+    let cache = crate::ImageCache::new(Arc::new(|| {}));
+    assert!(cache.load(png.clone()).wait().is_err(), "a load stops at 8192 a side");
+    let limits = ImageLimits::new().with_max_source_side(65_536);
+    let full = crate::decode_full_rgba(&png, limits).expect("decoded in full");
+    assert_eq!((full.width, full.height, full.gamut), (64, 9000, ColorGamut::Srgb));
+    assert_eq!(full.rgba.len(), 64 * 9000 * 4);
+    assert_eq!(&full.rgba[..4], &[10, 20, 30, 255]);
+    let tight = ImageLimits::new().with_max_source_side(8999);
+    assert!(crate::decode_full_rgba(&png, tight).is_err(), "past the source side it is refused");
+    assert!(crate::decode_full_rgba(b"<svg/>", limits).is_err());
+}
+
+#[test]
+fn rgba_in_gamut_keeps_the_gamut_it_is_given() {
+    let cache = crate::ImageCache::new(Arc::new(|| {}));
+    let pixels = vec![200u8; 128 * 128 * 4];
+    let p3 = cache.rgba_in_gamut(128, 128, pixels.clone(), ColorGamut::DisplayP3);
+    assert_eq!(p3.wait(), Ok([128, 128]));
+    assert_eq!(p3.gamut(), ColorGamut::DisplayP3);
+    let srgb = cache.rgba_in_gamut(128, 128, pixels.clone(), ColorGamut::Srgb);
+    assert_eq!(srgb.id(), cache.rgba(128, 128, pixels).id());
+}
+
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 static WORKER_BARRIER_LOCK: Mutex<()> = Mutex::new(());
 
