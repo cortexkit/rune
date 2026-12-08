@@ -515,6 +515,9 @@ impl<S: 'static> WindowSpec<S> {
         on_window_key(f: impl FnMut(&crate::WindowKeyEvent) + 'static);
         /// Reports native focus changes on this window, like [`App::on_window_focus`].
         on_window_focus(f: impl FnMut(&crate::WindowFocusEvent) + 'static);
+        /// Reports the event loop's wakes, sleeps, and the events it handles while this window's
+        /// host lives, like [`App::on_event_loop`].
+        on_event_loop(f: impl FnMut(&crate::EventLoopEvent) + 'static);
         /// Cap frame pacing (Hz) for motion no recent user input is steering in this window
         /// (`0.0`, default = uncapped display rate), like [`App::ambient_fps`].
         ///

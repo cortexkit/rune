@@ -57,6 +57,10 @@ pub(super) fn take_shared_frame_config<S: 'static>(
         crate::frame::stage::WindowObservability {
             on_frame_stage,
             on_frame_observation,
+            on_event_loop: spec
+                .on_event_loop
+                .take()
+                .map(|mut f| Box::new(move |e: &crate::EventLoopEvent| f(e)) as crate::frame::stage::OnEventLoop),
             ..Default::default()
         },
         Some(window_key),

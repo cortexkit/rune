@@ -171,4 +171,38 @@ impl<S: 'static> App<S> {
         self.observability.on_window_focus = Some(Box::new(f));
         self
     }
+
+    /// Runs on the UI thread when the event loop wakes, when it is about to wait for the system
+    /// again, and around each window, raw pointer, and wake event it handles
+    /// ([`EventLoopEvent`](crate::EventLoopEvent), [`EventLoopActivity`](crate::EventLoopActivity)).
+    ///
+    /// Between `Wake` and `Sleep` the thread is busy; after `Sleep` it rests until the next
+    /// `Wake`. Each event comes as `Begin(kind)` and `End(kind)` ([`LoopEventKind`](crate::LoopEventKind):
+    /// resize, scale change, key, pointer, redraw, other window events, display changes, or
+    /// other wakes), so a watchdog on another thread can tell a resting loop from one stuck in
+    /// an event outside any frame, and name the event. A redraw's frame stages
+    /// ([`App::on_frame_stage`]) nest inside its `Redraw` pair.
+    ///
+    /// Reports the whole loop, not only this window: wakes, sleeps, and events for every window
+    /// and for the app arrive while this window's host lives, from the first `Sleep` after it
+    /// starts until it closes. Runs on desktop windows (macOS, Windows, Linux/BSD); web, overlays,
+    /// and headless runs never call it. Each call reads the clock once and allocates nothing;
+    /// without it, each point checks one thread-local flag.
+    ///
+    /// ```no_run
+    /// use rune::{App, AppSpec, EventLoopActivity, el};
+    ///
+    /// let spec = AppSpec::new("Demo", (320.0, 240.0), || (), |_, _| el());
+    /// App::new(spec)
+    ///     .on_event_loop(|e| match e.activity() {
+    ///         EventLoopActivity::Sleep => { /* resting from e.at() */ }
+    ///         EventLoopActivity::Begin(kind) => { let _ = (kind, e.at()); }
+    ///         _ => {}
+    ///     })
+    ///     .run();
+    /// ```
+    pub fn on_event_loop(mut self, f: impl FnMut(&crate::EventLoopEvent) + 'static) -> Self {
+        self.observability.on_event_loop = Some(Box::new(f));
+        self
+    }
 }
