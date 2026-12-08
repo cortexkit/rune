@@ -1,6 +1,7 @@
 //! Memory-bounded scaled decoding for large rasters:
-//! - Row-streamed linear-light area resampling for non-interlaced PNGs (avoids allocating a
-//!   full-size source RGBA buffer, so 50–200 MP PNGs decode within the default 256 MiB cap).
+//! - Non-interlaced PNGs stream row by row into `resample::RowDownsampler`'s linear-light area
+//!   filter (avoids allocating a full-size source RGBA buffer, so 50–200 MP PNGs decode within
+//!   the default 256 MiB cap).
 //! - DCT-scaled JPEG decoding (1/2, 1/4, 1/8) via `jpeg-decoder` when downscaling, cutting both
 //!   working memory and decode time on large photos and panoramas.
 //! - Web preflight resize-target computation so `createImageBitmap` can decode directly to the
@@ -12,9 +13,7 @@ use std::io::Cursor;
 #[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
 use crate::icc;
 #[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
-use crate::mips::{ColSpan, byte, col_spans, srgb_decode_f64, srgb_encode_f64};
-#[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
-use crate::MAX_SIDE;
+use crate::resample::RowDownsampler;
 use crate::mips::scaled_dimensions;
 #[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
 use crate::ColorGamut;
@@ -31,182 +30,6 @@ pub(crate) enum ScaledDecodeOutcome {
     /// Codec-specific fast path does not apply (e.g. interlaced PNG, 1:1 JPEG, CMYK/Lossless);
     /// fall back to the general decoder path.
     Fallback,
-}
-
-/// Separable row-by-row linear-light area resampler.
-///
-/// Consumes source rows sequentially (`0..src_h`) and emits straight-alpha sRGB RGBA8 output rows
-/// (`0..dst_h`), holding only `O(dst_w)` scratch accumulators plus the final `(dst_w × dst_h × 4)`
-/// output buffer. Produces the same linear-premultiplied area average as `mips::downsample_area`.
-#[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
-pub(crate) struct RowDownsampler {
-    src_w: u32,
-    src_h: u32,
-    dst_w: u32,
-    dst_h: u32,
-    opaque: bool,
-    spans: Vec<ColSpan>,
-    horiz: Vec<[f64; 4]>,
-    row_sum: Vec<[f64; 4]>,
-    out: Vec<u8>,
-    rows_fed: u32,
-    cur_y: u32,
-}
-
-#[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
-impl RowDownsampler {
-    pub(crate) fn new(
-        src_w: u32,
-        src_h: u32,
-        dst_w: u32,
-        dst_h: u32,
-        opaque: bool,
-    ) -> Result<Self, ImageError> {
-        if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0
-            || dst_w > MAX_SIDE || dst_h > MAX_SIDE
-        {
-            return Err(ImageError("image dimensions are invalid for scaling".into()));
-        }
-        let out_bytes = (dst_w as usize)
-            .checked_mul(dst_h as usize)
-            .and_then(|n| n.checked_mul(4))
-            .ok_or_else(|| ImageError("scaled output buffer size overflow".into()))?;
-        let mut out = Vec::new();
-        out.try_reserve_exact(out_bytes)
-            .map_err(|_| ImageError("image exceeds pixel budget".into()))?;
-        let nw = dst_w as usize;
-        Ok(Self {
-            src_w,
-            src_h,
-            dst_w,
-            dst_h,
-            opaque,
-            spans: col_spans(src_w, dst_w),
-            horiz: vec![[0.0; 4]; nw],
-            row_sum: vec![[0.0; 4]; nw],
-            out,
-            rows_fed: 0,
-            cur_y: 0,
-        })
-    }
-
-    /// Feeds one opaque sRGB RGB8 source row (`src_w * 3` bytes).
-    pub(crate) fn push_rgb_row(&mut self, row: &[u8]) -> Result<(), ImageError> {
-        if self.rows_fed >= self.src_h || row.len() != self.src_w as usize * 3 {
-            return Err(ImageError("RGB row length or count mismatch".into()));
-        }
-        let pixels = row.as_chunks::<3>().0;
-        for (span, acc) in self.spans.iter().zip(&mut self.horiz) {
-            let mut sum = [0.0f64; 4];
-            for sx in span.sx_start..span.sx_end {
-                let wx = (f64::from(sx + 1).min(span.x1) - f64::from(sx).max(span.x0)).max(0.0);
-                let p = &pixels[sx as usize];
-                sum[0] += srgb_decode_f64(p[0]) * wx;
-                sum[1] += srgb_decode_f64(p[1]) * wx;
-                sum[2] += srgb_decode_f64(p[2]) * wx;
-                sum[3] += wx;
-            }
-            *acc = sum;
-        }
-        self.accumulate_row();
-        Ok(())
-    }
-
-    /// Feeds one straight-alpha sRGB RGBA8 source row (`src_w * 4` bytes).
-    pub(crate) fn push_rgba_row(&mut self, row: &[u8]) -> Result<(), ImageError> {
-        if self.rows_fed >= self.src_h || row.len() != self.src_w as usize * 4 {
-            return Err(ImageError("RGBA row length or count mismatch".into()));
-        }
-        let pixels = row.as_chunks::<4>().0;
-        for (span, acc) in self.spans.iter().zip(&mut self.horiz) {
-            let mut sum = [0.0f64; 4];
-            for sx in span.sx_start..span.sx_end {
-                let wx = (f64::from(sx + 1).min(span.x1) - f64::from(sx).max(span.x0)).max(0.0);
-                let p = &pixels[sx as usize];
-                let aw = (f64::from(p[3]) / 255.0) * wx;
-                sum[0] += srgb_decode_f64(p[0]) * aw;
-                sum[1] += srgb_decode_f64(p[1]) * aw;
-                sum[2] += srgb_decode_f64(p[2]) * aw;
-                sum[3] += aw;
-            }
-            *acc = sum;
-        }
-        self.accumulate_row();
-        Ok(())
-    }
-
-    fn accumulate_row(&mut self) {
-        let sy = self.rows_fed;
-        self.rows_fed += 1;
-        let sy0 = f64::from(sy);
-        let sy1 = f64::from(sy + 1);
-        let hf = f64::from(self.src_h);
-        let nhf = f64::from(self.dst_h);
-        while self.cur_y < self.dst_h {
-            let y0 = (f64::from(self.cur_y) * hf / nhf).min(hf);
-            let y1 = if self.cur_y + 1 == self.dst_h {
-                hf
-            } else {
-                (f64::from(self.cur_y + 1) * hf / nhf).min(hf)
-            };
-            if y0 >= sy1 {
-                break;
-            }
-            let wy = (sy1.min(y1) - sy0.max(y0)).max(0.0);
-            if wy > 0.0 {
-                for (dst, h) in self.row_sum.iter_mut().zip(&self.horiz) {
-                    dst[0] += h[0] * wy;
-                    dst[1] += h[1] * wy;
-                    dst[2] += h[2] * wy;
-                    dst[3] += h[3] * wy;
-                }
-            }
-            if y1 <= sy1 || self.rows_fed == self.src_h {
-                self.emit_row(y0, y1);
-                self.row_sum.fill([0.0; 4]);
-                self.cur_y += 1;
-            } else {
-                break;
-            }
-        }
-    }
-
-    fn emit_row(&mut self, y0: f64, y1: f64) {
-        let y_span = (y1 - y0).max(f64::EPSILON);
-        for (span, sum) in self.spans.iter().zip(&self.row_sum) {
-            if self.opaque {
-                let inv_w = if sum[3] > 0.0 { 1.0 / sum[3] } else { 0.0 };
-                self.out.extend_from_slice(&[
-                    srgb_encode_f64(sum[0] * inv_w, 255),
-                    srgb_encode_f64(sum[1] * inv_w, 255),
-                    srgb_encode_f64(sum[2] * inv_w, 255),
-                    255,
-                ]);
-            } else {
-                let area = (span.x1 - span.x0).max(f64::EPSILON) * y_span;
-                let a = byte((sum[3] / area) as f32);
-                if a == 0 || sum[3] <= 0.0 {
-                    self.out.extend_from_slice(&[0, 0, 0, 0]);
-                } else {
-                    let inv_a = 1.0 / sum[3];
-                    self.out.extend_from_slice(&[
-                        srgb_encode_f64(sum[0] * inv_a, 255),
-                        srgb_encode_f64(sum[1] * inv_a, 255),
-                        srgb_encode_f64(sum[2] * inv_a, 255),
-                        a,
-                    ]);
-                }
-            }
-        }
-    }
-
-    pub(crate) fn finish(self) -> Result<(u32, u32, Vec<u8>), ImageError> {
-        let expected = self.dst_w as usize * self.dst_h as usize * 4;
-        if self.rows_fed != self.src_h || self.cur_y != self.dst_h || self.out.len() != expected {
-            return Err(ImageError("incomplete image rows during scaled decode".into()));
-        }
-        Ok((self.dst_w, self.dst_h, self.out))
-    }
 }
 
 /// Applies an EXIF [`image::metadata::Orientation`] to a straight-alpha RGBA8 buffer.
