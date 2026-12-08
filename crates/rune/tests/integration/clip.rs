@@ -379,7 +379,7 @@ fn inner_digit_wheel_fade_does_not_clobber_growing_row_feather() {
 
 /// `clip_alpha_stops` (`CLIP_WGSL`) evaluated on the GPU for a table of inputs, one compute
 /// invocation each: the shader's own numbers, not 8-bit pixels. Each case clips to
-/// `[0, 0, 100, 100]` with only its named edges faded, so one ramp decides the result.
+/// `[0, 0, 100, 100]` with only its named edges faded. Also checks the first ramp when drawn.
 #[test]
 fn clip_alpha_stops_pins_stop_ramps_offsets_and_corners() {
     use rune::wgpu;
@@ -473,5 +473,29 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let alphas: Vec<f32> = mapped.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
     for ((name, p, _, want), got) in cases.iter().zip(alphas) {
         assert!((got - *want).abs() <= 1e-5, "{name} at {p:?}: alpha {got}, want {want}");
+    }
+
+    // The fragment shader must also interpolate between stops. Sample fully inside the white
+    // quad, where rasterizer edge coverage cannot account for a difference in alpha.
+    let size = (100, 100);
+    let mut rt = Runtime::new((), |_, _| el().size(100.0, 100.0).fill(Color::WHITE),
+        (100.0, 100.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let instance = rt.instances.iter_mut().find(|i| i.fill[3] == 1.0).expect("white quad");
+    instance.clip = [0.0, 0.0, 100.0, 100.0];
+    instance.fade = left(20.0, 0x80);
+    let mut renderer = Renderer::new(device, OFFSCREEN_FORMAT);
+    renderer.set_fade_stops(stops);
+    let target = Offscreen::new(device, size.0, size.1);
+    renderer.prepare(device, &gpu.queue, &mut rt.text.atlas, &rt.instances, size);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    renderer.draw(&mut encoder, &target.view, [0.0; 4]);
+    target.copy(&mut encoder);
+    gpu.queue.submit([encoder.finish()]);
+    let px = target.read(device);
+    // At each midpoint: alpha 0.08, 0.33, 0.67 and 0.92, rounded to the nearest byte.
+    for (x, want) in [(2, 20), (7, 84), (12, 171), (17, 235)] {
+        let got = alpha(&px, size.0, x, 50);
+        assert!(got.abs_diff(want) <= 1, "stop ramp at pixel ({x}, 50): alpha {got}, want {want}");
     }
 }

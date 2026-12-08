@@ -60,6 +60,14 @@ fn ramp(d: f32, fade: f32) -> f32 {
     return x * x * (3.0 - 2.0 * x);
 }
 
+fn stop_segment(x: f32, px: f32, py: f32, nx: f32, ny: f32) -> f32 {
+    let span = nx - px;
+    if (span > 1e-6) {
+        return mix(py, ny, (x - px) / span);
+    }
+    return ny;
+}
+
 // Piecewise-linear soft edge through up to three interior `(t, alpha)` stops already unpacked
 // into `ts` and `ys`, anchored at `(0, 0)` and `(1, 1)` (`ScrollFade::stops`).
 fn ramp_stops(d: f32, fade: f32, ts: vec4<f32>, ys: vec4<f32>) -> f32 {
@@ -74,20 +82,18 @@ fn ramp_stops(d: f32, fade: f32, ts: vec4<f32>, ys: vec4<f32>) -> f32 {
         return 0.0;
     }
     let x = d / w;
-    var px = 0.0;
-    var py = 0.0;
-    for (var k = 0u; k < 4u; k++) {
-        let nx = ts[k];
-        let ny = ys[k];
-        if (x <= nx) {
-            let span = nx - px;
-            if (span > 1e-6) {
-                return mix(py, ny, (x - px) / span);
-            }
-            return ny;
-        }
-        px = nx;
-        py = ny;
+    // FXC's loop bytecode on D3D12 WARP can return the next stop's alpha instead of interpolating.
+    if (x <= ts.x) {
+        return stop_segment(x, 0.0, 0.0, ts.x, ys.x);
+    }
+    if (x <= ts.y) {
+        return stop_segment(x, ts.x, ys.x, ts.y, ys.y);
+    }
+    if (x <= ts.z) {
+        return stop_segment(x, ts.y, ys.y, ts.z, ys.z);
+    }
+    if (x <= ts.w) {
+        return stop_segment(x, ts.z, ys.z, ts.w, ys.w);
     }
     return 1.0;
 }
