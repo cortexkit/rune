@@ -53,10 +53,45 @@ fn clear_pending_display_ticks() {
     PENDING_DISPLAY_TICKS.with(|q| q.borrow_mut().clear());
 }
 
+/// The kind `App::on_event_loop` names a window event by.
+#[cfg(not(target_arch = "wasm32"))]
+fn window_event_kind(event: &WindowEvent) -> crate::LoopEventKind {
+    use crate::LoopEventKind as Kind;
+    match event {
+        WindowEvent::Resized(_) => Kind::Resize,
+        WindowEvent::ScaleFactorChanged { .. } => Kind::ScaleChange,
+        WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_) | WindowEvent::Ime(_) => Kind::Key,
+        WindowEvent::CursorMoved { .. }
+        | WindowEvent::CursorEntered { .. }
+        | WindowEvent::CursorLeft { .. }
+        | WindowEvent::MouseWheel { .. }
+        | WindowEvent::MouseInput { .. }
+        | WindowEvent::PinchGesture { .. }
+        | WindowEvent::PanGesture { .. }
+        | WindowEvent::DoubleTapGesture { .. }
+        | WindowEvent::RotationGesture { .. }
+        | WindowEvent::TouchpadPressure { .. }
+        | WindowEvent::AxisMotion { .. }
+        | WindowEvent::Touch(_) => Kind::Pointer,
+        WindowEvent::RedrawRequested => Kind::Redraw,
+        _ => Kind::Window,
+    }
+}
+
+/// The kind `App::on_event_loop` names a wake Rune sent to its own loop by.
+#[cfg(not(target_arch = "wasm32"))]
+fn user_event_kind(event: &WakeEvent) -> crate::LoopEventKind {
+    match event {
+        WakeEvent::DisplaysChanged => crate::LoopEventKind::Displays,
+        _ => crate::LoopEventKind::User,
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 impl ApplicationHandler<WakeEvent> for Windows {
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
         self.guard(event_loop, |this| {
+            crate::frame::stage::loop_emit(crate::EventLoopActivity::Wake);
             let _handling = crate::quit::handling();
             this.poll_quit_cleanup(event_loop);
             for host in this.hosts.iter_mut().flatten() { host.new_events(event_loop, cause); }
@@ -154,6 +189,9 @@ impl ApplicationHandler<WakeEvent> for Windows {
     }
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: WakeEvent) {
         self.guard(event_loop, |this| {
+            // A `Turn` is the idle turn a Windows menu's modal loop asks for: `turn` reports it
+            // as a `Wake`…`Sleep` of its own rather than an event inside one.
+            let _event = (!matches!(event, WakeEvent::Turn)).then(|| crate::frame::stage::loop_event(user_event_kind(&event)));
             let _handling = crate::quit::handling();
             #[cfg(all(debug_assertions, not(target_os = "android")))]
             if let WakeEvent::SaveDevState(ack) = event {
@@ -276,6 +314,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
     }
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         self.guard(event_loop, |this| {
+            let _event = crate::frame::stage::loop_event(window_event_kind(&event));
             let _handling = crate::quit::handling();
             // The last window's close ends a fast-exiting app: the window can go at once.
             #[cfg(not(target_arch = "wasm32"))]
@@ -339,6 +378,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
     ) {
         let winit::event::DeviceEvent::MouseMotion { delta: (dx, dy) } = event else { return };
         self.guard(event_loop, |this| {
+            let _event = crate::frame::stage::loop_event(crate::LoopEventKind::Pointer);
             let _handling = crate::quit::handling();
             for host in this.hosts.iter_mut().flatten() {
                 host.pointer_motion(dx, dy);
@@ -465,6 +505,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
                 .min();
             event_loop.set_control_flow(if animating { ControlFlow::Poll }
                 else { deadline.map_or(ControlFlow::Wait, |at| ControlFlow::WaitUntil(crate::time::for_winit(at))) });
+            crate::frame::stage::loop_emit(crate::EventLoopActivity::Sleep);
         });
     }
     fn exiting(&mut self, event_loop: &ActiveEventLoop) {
@@ -596,5 +637,27 @@ mod tests {
         q.push(3);
         q.clear();
         assert!(q.take().is_empty(), "clear discards pending ticks");
+    }
+
+    #[test]
+    fn event_loop_hook_names_window_events_and_wakes_by_kind() {
+        use super::{WakeEvent, window_event_kind, user_event_kind};
+        use crate::LoopEventKind as Kind;
+        use winit::event::{DeviceId, ElementState, Ime, MouseButton, WindowEvent};
+
+        let device_id = DeviceId::dummy();
+        assert_eq!(window_event_kind(&WindowEvent::Resized(winit::dpi::PhysicalSize::new(800, 600))), Kind::Resize);
+        assert_eq!(window_event_kind(&WindowEvent::ModifiersChanged(Default::default())), Kind::Key);
+        assert_eq!(window_event_kind(&WindowEvent::Ime(Ime::Enabled)), Kind::Key);
+        assert_eq!(window_event_kind(&WindowEvent::CursorLeft { device_id }), Kind::Pointer);
+        assert_eq!(
+            window_event_kind(&WindowEvent::MouseInput { device_id, state: ElementState::Pressed, button: MouseButton::Left }),
+            Kind::Pointer,
+        );
+        assert_eq!(window_event_kind(&WindowEvent::RedrawRequested), Kind::Redraw);
+        assert_eq!(window_event_kind(&WindowEvent::Focused(true)), Kind::Window);
+        assert_eq!(window_event_kind(&WindowEvent::Moved(winit::dpi::PhysicalPosition::new(0, 0))), Kind::Window);
+        assert_eq!(user_event_kind(&WakeEvent::DisplaysChanged), Kind::Displays);
+        assert_eq!(user_event_kind(&WakeEvent::App(0)), Kind::User);
     }
 }

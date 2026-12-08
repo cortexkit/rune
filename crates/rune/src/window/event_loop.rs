@@ -458,6 +458,9 @@ impl Windows {
             return;
         }
         let _reset = Reset;
+        // winit runs no `new_events` inside the modal loop: report this turn's wake here, and its
+        // `about_to_wait` below reports the sleep as the menu's loop takes over again.
+        crate::frame::stage::loop_emit(crate::EventLoopActivity::Wake);
         let now = crate::time::now();
         for host in self.hosts.iter_mut().flatten() {
             if let Some(due) = host.wake_deadline().filter(|&due| due <= now) {

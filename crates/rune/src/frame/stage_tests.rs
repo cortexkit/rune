@@ -1,6 +1,7 @@
-//! `App::on_frame_stage`, `App::on_window_key`, and `App::on_window_focus`: zero-cost unset
-//! defaults, `WindowSpec` inheritance/override, balanced nesting, re-entrancy & panic safety,
-//! sequence correlation with `FrameEncoded`, and real `Runtime` / `rune-text` stage emission.
+//! `App::on_frame_stage`, `App::on_window_key`, `App::on_window_focus`, and `App::on_event_loop`:
+//! zero-cost unset defaults, `WindowSpec` inheritance/override, balanced nesting, re-entrancy &
+//! panic safety, sequence correlation with `FrameEncoded`, and real `Runtime` / `rune-text` stage
+//! emission.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -692,4 +693,114 @@ fn synchronous_redraw_nested_inside_none_scope_delivers_both_stages_and_encoded(
             "S:TextWarm:End:None",
         ]
     );
+}
+
+/// Every `on_event_loop` activity a hook saw, with its timestamp.
+type LoopLog = Rc<RefCell<Vec<(EventLoopActivity, crate::time::Instant)>>>;
+
+/// Records every `on_event_loop` activity a hook sees, with its timestamp.
+fn loop_log() -> (LoopLog, OnEventLoop) {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let sink = log.clone();
+    (log, Box::new(move |e: &EventLoopEvent| sink.borrow_mut().push((e.activity(), e.at()))))
+}
+
+#[test]
+fn event_loop_hook_reports_wake_then_each_event_then_sleep() {
+    let (log, hook) = loop_log();
+    let mut window = WindowSpec::from_app("main", App::new(spec()).on_event_loop(hook));
+    let obs = HostObservability::new(window.app.observability.take(), Some("main"));
+
+    loop_emit(EventLoopActivity::Wake);
+    {
+        let _resize = loop_event(LoopEventKind::Resize);
+        // A redraw run inside the resize (Windows drag-resize sync) nests inside its pair.
+        let _redraw = loop_event(LoopEventKind::Redraw);
+    }
+    {
+        let _key = loop_event(LoopEventKind::Key);
+    }
+    loop_emit(EventLoopActivity::Sleep);
+
+    let seen = log.borrow();
+    let activities: Vec<_> = seen.iter().map(|(a, _)| *a).collect();
+    assert_eq!(
+        activities,
+        [
+            EventLoopActivity::Wake,
+            EventLoopActivity::Begin(LoopEventKind::Resize),
+            EventLoopActivity::Begin(LoopEventKind::Redraw),
+            EventLoopActivity::End(LoopEventKind::Redraw),
+            EventLoopActivity::End(LoopEventKind::Resize),
+            EventLoopActivity::Begin(LoopEventKind::Key),
+            EventLoopActivity::End(LoopEventKind::Key),
+            EventLoopActivity::Sleep,
+        ]
+    );
+    assert!(seen.windows(2).all(|w| w[0].1 <= w[1].1), "timestamps follow the order the loop reached them");
+    drop(seen);
+    drop(obs);
+}
+
+#[test]
+fn event_loop_hook_unset_or_dropped_reports_nothing() {
+    // A window without the hook registers nothing: every point stays one flag check.
+    let plain = HostObservability::new(App::new(spec()).observability.take(), Some("plain"));
+    assert!(App::new(spec()).observability.on_event_loop.is_none());
+    assert!(!LOOP_ON.get());
+    assert!(loop_event(LoopEventKind::Pointer).0.is_none(), "no bracket opens without a hook");
+    loop_emit(EventLoopActivity::Wake);
+
+    // Once the hooked window's host is gone, its hook hears nothing more.
+    let (log, hook) = loop_log();
+    let mut app = App::new(spec()).on_event_loop(hook);
+    let hooked = HostObservability::new(app.observability.take(), Some("main"));
+    loop_emit(EventLoopActivity::Wake);
+    drop(hooked);
+    assert!(!LOOP_ON.get());
+    loop_emit(EventLoopActivity::Sleep);
+    {
+        let _event = loop_event(LoopEventKind::Displays);
+    }
+    let activities: Vec<_> = log.borrow().iter().map(|(a, _)| *a).collect();
+    assert_eq!(activities, [EventLoopActivity::Wake]);
+    drop(plain);
+}
+
+#[test]
+fn event_loop_hook_survives_a_panicking_hook_and_skips_reentrant_reports() {
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let sink = log.clone();
+    let mut app = App::new(spec()).on_event_loop(move |e| {
+        sink.borrow_mut().push(e.activity());
+        match e.activity() {
+            // Reaching the loop again from inside the hook reports nothing.
+            EventLoopActivity::Wake => loop_emit(EventLoopActivity::Sleep),
+            EventLoopActivity::Begin(LoopEventKind::User) => panic!("hook panics"),
+            _ => {}
+        }
+    });
+    let obs = HostObservability::new(app.observability.take(), Some("main"));
+    loop_emit(EventLoopActivity::Wake);
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _event = loop_event(LoopEventKind::User);
+    }));
+    assert!(caught.is_err());
+    assert!(LOOP_ON.get(), "the hook is back in place after its panic");
+    loop_emit(EventLoopActivity::Sleep);
+    assert_eq!(
+        *log.borrow(),
+        [EventLoopActivity::Wake, EventLoopActivity::Begin(LoopEventKind::User), EventLoopActivity::Sleep]
+    );
+    drop(obs);
+}
+
+#[test]
+fn window_spec_keeps_or_replaces_the_apps_event_loop_hook() {
+    let inherited = WindowSpec::from_app("main", App::new(spec()).on_event_loop(|_| {}));
+    assert!(inherited.app.observability.on_event_loop.is_some());
+    let own = WindowSpec::new("tool", spec()).on_event_loop(|_| {});
+    assert!(own.app.observability.on_event_loop.is_some());
+    let shared = crate::SharedWindowSpec::<()>::new("side", "Side", (100.0, 100.0), |_, _| el()).on_event_loop(|_| {});
+    assert!(shared.on_event_loop.is_some());
 }
