@@ -2,11 +2,9 @@
 //! same thread also draws frames (the browser's main thread), so it can stop between slices.
 use super::{ColorGamut, Decoded, ImageError, Mip, MipChain};
 
-mod area;
 mod halve;
 mod srgb;
 
-use area::{downsample_area, downsample_rgba};
 use halve::downsample_mip_rows;
 use srgb::SRGB;
 
@@ -191,7 +189,7 @@ pub(super) fn downsample_rgba_to_with_max_source(
     if (nw, nh) == (w, h) {
         return Ok((w, h, bytes));
     }
-    Ok((nw, nh, downsample_rgba(w, h, &bytes, nw, nh)))
+    Ok((nw, nh, crate::resample::downsample_buffer(w, h, &bytes, false, nw, nh)?))
 }
 
 /// Validates opaque sRGB RGB8 `bytes` and resamples them in linear light directly into opaque
@@ -234,7 +232,7 @@ pub(super) fn downsample_rgb_to_rgba_with_max_source(
         }
         return Ok((w, h, out));
     }
-    Ok((nw, nh, downsample_area(w, h, bytes.as_chunks::<3>().0, nw, nh)))
+    Ok((nw, nh, crate::resample::downsample_buffer(w, h, bytes, true, nw, nh)?))
 }
 
 /// Validates straight-alpha RGBA8 `bytes` and, when `max_px` is `Some` and smaller than the
@@ -262,31 +260,6 @@ pub(super) fn maybe_downsample_rgba_with_max_source(
         None => (w, h),
     };
     downsample_rgba_to_with_max_source(w, h, bytes, nw, nh, max_source_side)
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct ColSpan {
-    pub(super) x0: f64,
-    pub(super) x1: f64,
-    pub(super) sx_start: u32,
-    pub(super) sx_end: u32,
-}
-
-pub(super) fn col_spans(w: u32, nw: u32) -> Vec<ColSpan> {
-    let wf = f64::from(w);
-    let nwf = f64::from(nw);
-    (0..nw)
-        .map(|x| {
-            let x0 = (f64::from(x) * wf / nwf).min(wf);
-            let x1 = if x + 1 == nw { wf } else { (f64::from(x + 1) * wf / nwf).min(wf) };
-            ColSpan {
-                x0,
-                x1,
-                sx_start: x0.floor() as u32,
-                sx_end: (x1.ceil() as u32).min(w),
-            }
-        })
-        .collect()
 }
 
 /// Builds mip level 0 (linear-premultiplied sRGB RGBA8) from straight-alpha `bytes`, returning
@@ -506,13 +479,20 @@ pub(super) fn convert_straight_bt2020_to_srgb(rgba: &mut [u8]) {
 
 pub(super) fn byte(v: f32) -> u8 { (v.clamp(0.0, 1.0) * 255.0).round() as u8 }
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown", not(feature = "png")), allow(dead_code))]
+#[cfg(test)]
 #[inline(always)]
 pub(super) fn srgb_decode_f64(b: u8) -> f64 { f64::from(SRGB.decode[b as usize]) }
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown", not(feature = "png")), allow(dead_code))]
+#[cfg(test)]
 #[inline(always)]
 pub(super) fn srgb_encode_f64(v: f64, a: u8) -> u8 { SRGB.encode(v as f32, a) }
+
+/// Linear light of each sRGB byte, in `[0.0, 1.0]`.
+pub(super) fn srgb_linear_table() -> &'static [f32; 256] { &SRGB.decode }
+
+/// The sRGB transfer tables, for loops that encode many values without touching the lazy
+/// static each time.
+pub(super) fn srgb_tables() -> &'static srgb::Srgb { &SRGB }
 
 #[cfg(test)]
 pub(super) fn srgb_encode_u16(v: u16, a: u8) -> u8 { SRGB.encode_u16(v, a) }

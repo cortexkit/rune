@@ -48,6 +48,9 @@ pub mod pixels;
 pub mod place;
 mod probe;
 mod readback;
+mod resample;
+#[cfg(test)]
+mod resample_tests;
 mod scaled;
 #[cfg(test)]
 mod scaled_tests;

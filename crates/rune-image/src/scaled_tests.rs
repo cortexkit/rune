@@ -130,7 +130,7 @@ fn row_downsampler_matches_full_buffer_area_filter_for_rgb_and_rgba() {
     }
 
     let (_, _, expected_rgba) = mips::downsample_rgba_to(w, h, rgba.clone(), nw, nh).unwrap();
-    let mut ds_rgba = scaled::RowDownsampler::new(w, h, nw, nh, false).unwrap();
+    let mut ds_rgba = crate::resample::RowDownsampler::new(w, h, nw, nh, false).unwrap();
     for y in 0..h as usize {
         ds_rgba.push_rgba_row(&rgba[y * w as usize * 4..(y + 1) * w as usize * 4]).unwrap();
     }
@@ -139,7 +139,7 @@ fn row_downsampler_matches_full_buffer_area_filter_for_rgb_and_rgba() {
     assert_eq!(got_rgba, expected_rgba, "RowDownsampler RGBA must match downsample_rgba_to exactly");
 
     let (_, _, expected_rgb) = mips::downsample_rgb_to_rgba(w, h, &rgb, nw, nh).unwrap();
-    let mut ds_rgb = scaled::RowDownsampler::new(w, h, nw, nh, true).unwrap();
+    let mut ds_rgb = crate::resample::RowDownsampler::new(w, h, nw, nh, true).unwrap();
     for y in 0..h as usize {
         ds_rgb.push_rgb_row(&rgb[y * w as usize * 3..(y + 1) * w as usize * 3]).unwrap();
     }

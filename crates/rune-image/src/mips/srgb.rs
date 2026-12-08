@@ -3,7 +3,7 @@
 use super::byte;
 
 /// sRGB transfer tables, so mip generation runs no `powf` per pixel.
-pub(super) struct Srgb {
+pub(crate) struct Srgb {
     /// Linear light of each sRGB byte in `[0.0, 1.0]`.
     pub(super) decode: [f32; 256],
     /// `up[k]`: the linear value at and above which the sRGB encoding rounds past byte `k`.
@@ -52,6 +52,15 @@ impl Srgb {
     pub(super) fn encode(&self, v: f32, a: u8) -> u8 {
         let v = v.clamp(0.0, a as f32 / 255.0);
         let b = self.coarse[(v * STEPS as f32) as usize];
+        b + u8::from(v >= self.up[b as usize])
+    }
+
+    /// The sRGB byte of straight (or opaque) linear `v`: [`Self::encode`] with alpha 255.
+    #[inline(always)]
+    pub(crate) fn encode_opaque(&self, v: f32) -> u8 {
+        let v = v.clamp(0.0, 1.0);
+        // `min` lets the compiler see the index is in bounds and drop the check.
+        let b = self.coarse[((v * STEPS as f32) as u32).min(STEPS as u32) as usize];
         b + u8::from(v >= self.up[b as usize])
     }
 
