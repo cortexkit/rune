@@ -67,3 +67,8 @@ wasm-bindgen-futures = { workspace = true }
 
 [lints]
 workspace = true
+
+# Scaled-load timings on generated pictures: `cargo bench -p rune-image --bench scaled_speed`.
+[[bench]]
+name = "scaled_speed"
+harness = false
