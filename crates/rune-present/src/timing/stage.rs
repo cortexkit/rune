@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::timing::encoded::FrameEncoded;
+use crate::timing::event_loop::OnEventLoop;
 use crate::timing::fast_paths::FrameFastPaths;
 use rune_core::time::Instant;
 
@@ -288,6 +289,7 @@ pub struct WindowObservability {
     pub on_frame_observation: Option<ObservationRegistration>,
     pub on_window_key: Option<OnWindowKey>,
     pub on_window_focus: Option<OnWindowFocus>,
+    pub on_event_loop: Option<OnEventLoop>,
 }
 
 impl WindowObservability {
@@ -297,6 +299,7 @@ impl WindowObservability {
             on_frame_observation: self.on_frame_observation.take(),
             on_window_key: self.on_window_key.take(),
             on_window_focus: self.on_window_focus.take(),
+            on_event_loop: self.on_event_loop.take(),
         }
     }
 }

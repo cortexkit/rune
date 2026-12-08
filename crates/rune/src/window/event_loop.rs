@@ -426,7 +426,6 @@ impl Windows {
     /// `about_to_wait` draws overlays, answers assistive clients and sets the next wake.
     pub(super) fn turn(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
         use std::cell::Cell;
-        use winit::application::ApplicationHandler;
         thread_local! {
             static RUNNING: Cell<bool> = const { Cell::new(false) };
         }
@@ -439,14 +438,16 @@ impl Windows {
             return;
         }
         let _reset = Reset;
+        // winit runs no `new_events` inside the modal loop: report this turn's wake here, and its
+        // turn ends after the same idle work as `about_to_wait`, followed by cleanup.
+        crate::frame::stage::loop_emit(crate::EventLoopActivity::Wake);
         let now = crate::time::now();
         for host in self.hosts.iter_mut().flatten() {
             if let Some(due) = host.wake_deadline().filter(|&due| due <= now) {
                 host.new_events(event_loop, winit::event::StartCause::ResumeTimeReached { start: due, requested_resume: due });
             }
         }
-        self.about_to_wait(event_loop);
-        self.cleanup(event_loop);
+        self.finish_event_loop_turn(event_loop, true);
     }
 }
 

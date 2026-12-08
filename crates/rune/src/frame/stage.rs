@@ -1,4 +1,4 @@
-//! Per-window input and frame-stage observability hooks.
+//! Per-window input, frame-stage, and event-loop observability hooks.
 //!
 //! Pure stage-observability machinery lives in `rune-present`; this module wires Rune's text
 //! profiling hook installation and `frame::profile::Phase -> FrameStage` emission.
@@ -7,6 +7,10 @@ pub use rune_present::timing::fast_paths::{
     FrameFastPaths, RemountBlockerCounts, RemountFastPathSnapshot, UploadFastPathSnapshot,
     UploadRejectCounts,
 };
+pub use rune_present::timing::event_loop::{EventLoopActivity, EventLoopEvent, LoopEventKind};
+pub(crate) use rune_present::timing::event_loop::OnEventLoop;
+#[cfg(any(test, not(target_arch = "wasm32")))]
+pub(crate) use rune_present::timing::event_loop::{loop_emit, loop_event};
 pub use rune_present::timing::stage::{
     FrameGate, FrameObservation, FrameStage, FrameStageEvent, StageBoundary, WindowFocusEvent,
     WindowKeyEvent,
@@ -43,6 +47,7 @@ pub(crate) fn emit_phase(phase: crate::frame::profile::Phase, boundary: StageBou
     };
     emit(stage, boundary);
 }
+
 
 #[cfg(test)]
 #[path = "fast_paths_tests.rs"]

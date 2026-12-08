@@ -6,6 +6,8 @@ pub mod fast_paths;
 pub mod presented;
 mod scope;
 pub mod stage;
+#[doc(hidden)]
+pub mod event_loop;
 pub mod surface_stats;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod worker;

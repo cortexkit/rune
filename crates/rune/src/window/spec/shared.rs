@@ -95,6 +95,9 @@ pub struct SharedWindowSpec<S: 'static> {
     pub(crate) on_frame_observation: Option<(crate::FrameGate, Box<dyn FnMut(crate::FrameObservation<'_>) + Send>)>,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) compositor: Option<Box<dyn crate::compose::Compositor<S> + Send>>,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[allow(clippy::type_complexity)]
+    pub(crate) on_event_loop: Option<Box<dyn FnMut(&crate::EventLoopEvent) + Send>>,
 }
 
 macro_rules! spec_setters {
@@ -179,6 +182,7 @@ impl<S: 'static> SharedWindowSpec<S> {
             fit_content_height: false, open_inactive: false, keep_running: false,
             on_created: None, on_ready: None, on_frame_encoded: None, on_frame_presented: None,
             on_frame_drawn: None, on_frame_stage: None, on_frame_observation: None, compositor: None,
+            on_event_loop: None,
         }
     }
 
@@ -426,5 +430,13 @@ impl<S: 'static> SharedWindowSpec<S> {
     pub(crate) fn take_compositor(&mut self) -> Option<Box<dyn crate::compose::Compositor<S>>> {
         let comp: Box<dyn crate::compose::Compositor<S>> = self.compositor.take()?;
         Some(comp)
+    }
+
+    /// Runs on the UI thread when the event loop wakes, when it is about to wait, and around
+    /// each event it handles, while this window's host lives, like
+    /// [`App::on_event_loop`](crate::App::on_event_loop).
+    pub fn on_event_loop(mut self, f: impl FnMut(&crate::EventLoopEvent) + Send + 'static) -> Self {
+        self.on_event_loop = Some(Box::new(f));
+        self
     }
 }

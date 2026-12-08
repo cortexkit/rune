@@ -512,8 +512,12 @@ unsafe extern "system" fn subclass(hwnd: HWND, message: u32, wparam: WPARAM, lpa
             {
                 eprintln!("rune: resize-sync wake callback panicked");
             }
+            // winit runs no `about_to_wait` inside the system's modal size/move loop, so the loop is
+            // reported resting here and awake again when the modal loop ends (`App::on_event_loop`).
+            crate::frame::stage::loop_emit(crate::EventLoopActivity::Sleep);
         }
         WM_EXITSIZEMOVE => {
+            crate::frame::stage::loop_emit(crate::EventLoopActivity::Wake);
             let effects = step_hwnd_modal(hwnd, ModalTickEvent::ExitSizeMove);
             let wake = SYNC.with(|list| {
                 list.borrow_mut().iter_mut().find(|e| e.hwnd == key).map(|entry| {

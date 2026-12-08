@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::timing::encoded::{FrameEncoded, SavedAttempt};
+use crate::timing::event_loop::{register_loop_hook, unregister_loop_hook};
 use crate::timing::fast_paths::FrameFastPaths;
 use crate::timing::stage::{
     FrameGate, FrameObservation, FrameStage, FrameStageEvent, ObservationRegistration,
@@ -135,6 +136,15 @@ struct HostObservabilityInner {
     obs: Option<ObservationSlot>,
     on_key: Option<OnWindowKey>,
     on_focus: Option<OnWindowFocus>,
+    loop_hook: bool,
+}
+
+impl Drop for HostObservabilityInner {
+    fn drop(&mut self) {
+        if self.loop_hook {
+            unregister_loop_hook(self.instance_id);
+        }
+    }
 }
 
 /// Live per-window observability hooks owned by a window host.
@@ -161,13 +171,14 @@ impl HostObservability {
         on_stages_active: impl FnOnce(),
     ) -> Self {
         let stages_active = obs.on_frame_stage.is_some() || obs.on_frame_observation.is_some();
-        if !stages_active && obs.on_window_key.is_none() && obs.on_window_focus.is_none() {
+        if !stages_active && obs.on_window_key.is_none() && obs.on_window_focus.is_none() && obs.on_event_loop.is_none() {
             return Self(None);
         }
         let instance_id = NEXT_INSTANCE_ID.fetch_add(1, Ordering::Relaxed);
         if stages_active {
             on_stages_active();
         }
+        let loop_hook = obs.on_event_loop.map(|hook| register_loop_hook(instance_id, hook)).is_some();
         Self(Some(Box::new(HostObservabilityInner {
             instance_id,
             window: window.map(Rc::from),
@@ -180,6 +191,7 @@ impl HostObservability {
                 .map(|reg| ObservationSlot::with_instance(instance_id, reg)),
             on_key: obs.on_window_key,
             on_focus: obs.on_window_focus,
+            loop_hook,
         })))
     }
 

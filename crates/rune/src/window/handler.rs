@@ -147,6 +147,7 @@ fn step_pending_hover(
             && host.owns(pending.window)
             && let Some(win_host) = host.as_inspect_host()
         {
+            let _event = crate::frame::stage::loop_event(crate::LoopEventKind::Pointer);
             win_host.dispatch_coalesced_hover(pending.window, pending.position, pending.arrived_at);
         }
     }
@@ -188,10 +189,45 @@ const GPU_READY_WAKES: &[(&str, &str)] = &[
     ("startup.gpu.ready.6.begin", "startup.gpu.ready.6.end"),
 ];
 
+/// The kind `App::on_event_loop` names a window event by.
+#[cfg(not(target_arch = "wasm32"))]
+fn window_event_kind(event: &WindowEvent) -> crate::LoopEventKind {
+    use crate::LoopEventKind as Kind;
+    match event {
+        WindowEvent::Resized(_) => Kind::Resize,
+        WindowEvent::ScaleFactorChanged { .. } => Kind::ScaleChange,
+        WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_) | WindowEvent::Ime(_) => Kind::Key,
+        WindowEvent::CursorMoved { .. }
+        | WindowEvent::CursorEntered { .. }
+        | WindowEvent::CursorLeft { .. }
+        | WindowEvent::MouseWheel { .. }
+        | WindowEvent::MouseInput { .. }
+        | WindowEvent::PinchGesture { .. }
+        | WindowEvent::PanGesture { .. }
+        | WindowEvent::DoubleTapGesture { .. }
+        | WindowEvent::RotationGesture { .. }
+        | WindowEvent::TouchpadPressure { .. }
+        | WindowEvent::AxisMotion { .. }
+        | WindowEvent::Touch(_) => Kind::Pointer,
+        WindowEvent::RedrawRequested => Kind::Redraw,
+        _ => Kind::Window,
+    }
+}
+
+/// The kind `App::on_event_loop` names a wake Rune sent to its own loop by.
+#[cfg(not(target_arch = "wasm32"))]
+fn user_event_kind(event: &WakeEvent) -> crate::LoopEventKind {
+    match event {
+        WakeEvent::DisplaysChanged => crate::LoopEventKind::Displays,
+        _ => crate::LoopEventKind::User,
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 impl ApplicationHandler<WakeEvent> for Windows {
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
         self.guard(event_loop, |this| {
+            crate::frame::stage::loop_emit(crate::EventLoopActivity::Wake);
             let _handling = crate::quit::handling();
             this.poll_quit_cleanup(event_loop);
             for host in this.hosts.iter_mut().flatten() { host.new_events(event_loop, cause); }
@@ -215,6 +251,9 @@ impl ApplicationHandler<WakeEvent> for Windows {
                 return;
             }
             step_pending_hover(&mut this.hosts, HoverCoalesceEvent::Flush);
+            // Modal turns bracket themselves with Wake and Sleep. Deferred display ticks and
+            // hover samples are reported when dispatched, not when they are queued.
+            let _event = (!matches!(event, WakeEvent::Turn)).then(|| crate::frame::stage::loop_event(user_event_kind(&event)));
             #[cfg(all(debug_assertions, not(target_os = "android")))]
             if let WakeEvent::SaveDevState(ack) = event {
                 let entries = this.collect_dev_states();
@@ -387,6 +426,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
                 return;
             }
             step_pending_hover(&mut this.hosts, HoverCoalesceEvent::Flush);
+            let _event = crate::frame::stage::loop_event(window_event_kind(&event));
             // The last window's close ends a fast-exiting app: the window can go at once.
             #[cfg(not(target_arch = "wasm32"))]
             if matches!(event, WindowEvent::CloseRequested) && crate::quit::fast_exit_hook().is_some()
@@ -467,6 +507,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
     ) {
         let winit::event::DeviceEvent::MouseMotion { delta: (dx, dy) } = event else { return };
         self.guard(event_loop, |this| {
+            let _event = crate::frame::stage::loop_event(crate::LoopEventKind::Pointer);
             let _handling = crate::quit::handling();
             for host in this.hosts.iter_mut().flatten() {
                 host.pointer_motion(dx, dy);
@@ -475,7 +516,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        self.finish_event_loop_turn(event_loop);
+        self.finish_event_loop_turn(event_loop, false);
     }
 
     fn exiting(&mut self, event_loop: &ActiveEventLoop) {
