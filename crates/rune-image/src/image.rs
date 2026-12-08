@@ -278,6 +278,8 @@ pub(crate) enum Input {
     EncodedScaledLimited(Arc<[u8]>, u32, Box<ImageLimits>),
     Rgba(u32, u32, Arc<[u8]>),
     Blocks(Box<crate::Blocks>),
+    /// `ImageCache::rgba_in_gamut`: straight-alpha RGBA8 whose pixels are in `ColorGamut`.
+    RgbaGamut(u32, u32, Arc<[u8]>, crate::ColorGamut),
     Icon(
         #[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), allow(dead_code))]
         Box<(std::path::PathBuf, u32, u32, u32)>,
@@ -323,6 +325,9 @@ impl Input {
             Input::EncodedScaledLimited(bytes, max_px, limits) => decode_scaled_with_limits_alive(bytes, max_px, *limits, alive).map(|r| r.map_err(DecodeFailure::from)),
             Input::Rgba(w, h, bytes) => Some(mip_chain(w, h, &bytes).map_err(DecodeFailure::from)),
             Input::Blocks(blocks) => Some(crate::blocks::BlockMipChain::from_blocks(*blocks, ImageLimits::new()).map_err(DecodeFailure::from)),
+            Input::RgbaGamut(w, h, bytes, gamut) => {
+                Some(crate::mips::mip_chain_with_options(w, h, &bytes, None, gamut, true).map_err(DecodeFailure::from))
+            }
             Input::Svg(bytes, px) => {
                 let (w, h, intrinsic, rgba) = match svg_rgba_with_size(&bytes, px) {
                     Ok(v) => v,

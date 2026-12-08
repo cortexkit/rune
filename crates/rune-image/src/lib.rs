@@ -70,6 +70,8 @@ pub use color_info::{
 #[cfg(any(not(all(target_arch = "wasm32", target_os = "unknown")), feature = "png"))]
 #[doc(hidden)]
 pub use decode::png_rgba_bytes;
+#[cfg(not(target_arch = "wasm32"))]
+pub use decode::{FullRgba, decode_full_rgba};
 #[cfg(any(not(all(target_arch = "wasm32", target_os = "unknown")), feature = "png"))]
 pub use decode::png_rgba8;
 pub use freedesktop::themed_icon_rgba;

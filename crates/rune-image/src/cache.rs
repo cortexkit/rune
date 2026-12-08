@@ -167,6 +167,23 @@ impl ImageCache {
         self.request(*hash.finalize().as_bytes(), Input::Rgba(width, height, bytes))
     }
 
+    /// Like [`ImageCache::rgba`], for straight-alpha RGBA8 whose pixels are in `gamut` rather than
+    /// sRGB: a tile cut from [`crate::decode_full_rgba`]'s Display P3 output draws as the same
+    /// picture loaded whole does.
+    pub fn rgba_in_gamut(&self, width: u32, height: u32, bytes: impl Into<Arc<[u8]>>, gamut: crate::ColorGamut) -> Image {
+        if gamut == crate::ColorGamut::Srgb {
+            return self.rgba(width, height, bytes);
+        }
+        let bytes = bytes.into();
+        let mut hash = blake3::Hasher::new();
+        hash.update(b"rune-rgba8-gamut\0");
+        hash.update(format!("{gamut:?}").as_bytes());
+        hash.update(&width.to_le_bytes());
+        hash.update(&height.to_le_bytes());
+        hash.update(&bytes);
+        self.request(*hash.finalize().as_bytes(), Input::RgbaGamut(width, height, bytes, gamut))
+    }
+
     /// Populates an existing [`Pixels`] handle with linear-premultiplied mipmaps built from
     /// straight-alpha sRGB RGBA8 `bytes` (`width * height * 4` bytes, rows top first).
     ///

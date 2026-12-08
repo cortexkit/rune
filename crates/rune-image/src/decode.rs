@@ -561,6 +561,62 @@ fn decode_still_raster_image_crate(
     }
 }
 
+/// A still picture decoded at its full size by [`decode_full_rgba`]: straight-alpha 8-bit RGBA,
+/// rows top first, its pixels in `gamut`.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Debug)]
+pub struct FullRgba {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    pub gamut: ColorGamut,
+}
+
+/// Decodes the still raster `bytes` (PNG, JPEG, the first frame of a GIF, WebP or APNG, BMP, ICO)
+/// the way [`crate::ImageCache::load`] does, with its EXIF orientation applied and an embedded RGB
+/// ICC profile converted (Display P3 is kept and named in [`FullRgba::gamut`]), to full-size
+/// straight-alpha 8-bit RGBA on the calling thread.
+///
+/// Every [`crate::ImageCache`] load stops at Rune's 8192-pixel side, which is also the largest
+/// texture many GPUs take. Here the size is bounded instead by `limits`' source budgets
+/// ([`ImageLimits::with_max_source_side`], [`ImageLimits::with_max_source_pixels`] and
+/// [`ImageLimits::with_max_source_alloc`]), so an app can cut a picture too large for one texture
+/// into tiles and hand each to [`crate::ImageCache::rgba_in_gamut`]. SVG, ICNS, AVIF and JPEG XL
+/// are refused.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn decode_full_rgba(bytes: &[u8], limits: ImageLimits) -> Result<FullRgba, ImageError> {
+    use image::ImageDecoder;
+    if is_svg(bytes) || bytes.starts_with(b"icns") {
+        return Err(ImageError("decode_full_rgba takes still raster images only".into()));
+    }
+    let budget = limits.for_source_decode();
+    let error = |e: image::ImageError| ImageError(e.to_string());
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| ImageError(e.to_string()))?;
+    let mut image_limits = image::Limits::default();
+    image_limits.max_image_width = Some(budget.max_side());
+    image_limits.max_image_height = Some(budget.max_side());
+    image_limits.max_alloc = Some(budget.max_alloc());
+    reader.limits(image_limits.clone());
+    let mut decoder = reader.into_decoder().map_err(error)?;
+    let (w, h) = decoder.dimensions();
+    if !budget.fits(w, h, 4) {
+        return Err(ImageError("image exceeds pixel budget".into()));
+    }
+    image_limits.reserve(decoder.total_bytes()).map_err(error)?;
+    decoder.set_limits(image_limits).map_err(error)?;
+    let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let icc = decoder.icc_profile().ok().flatten();
+    let cicp = icc::png_cicp_gamut(bytes);
+    let mut image = image::DynamicImage::from_decoder(decoder).map_err(error)?;
+    image.apply_orientation(orientation);
+    let (width, height) = (image.width(), image.height());
+    let mut rgba = image.into_rgba8().into_raw();
+    let gamut = icc::apply_rgba(icc.as_deref(), cicp, &mut rgba);
+    Ok(FullRgba { width, height, rgba, gamut })
+}
+
 #[cfg(all(target_arch = "wasm32", target_os = "unknown", not(feature = "png")))]
 fn decode_still_raster_with_limits(
     _bytes: &[u8],
