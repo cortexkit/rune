@@ -83,6 +83,7 @@ pub mod watchdog;
 #[doc(hidden)]
 pub mod web_image;
 pub mod window;
+pub use rune_present::timing::event_loop::{EventLoopActivity, EventLoopEvent, LoopEventKind};
 
 #[doc(hidden)]
 #[allow(unused_imports)]

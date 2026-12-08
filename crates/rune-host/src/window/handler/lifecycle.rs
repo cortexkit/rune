@@ -113,7 +113,26 @@ impl Windows {
         });
     }
 
-    #[doc(hidden)] pub fn finish_event_loop_turn(&mut self, event_loop: &ActiveEventLoop) {
+    pub(in crate::window) fn finish_observed_turn(&mut self, event_loop: &ActiveEventLoop, modal: bool) {
+        #[cfg(target_os = "windows")]
+        if crate::platform::win32::dpi_drag::take_any_system_occluded_pending() {
+            self.guard(event_loop, |this| {
+                for host in this.hosts.iter_mut().flatten() {
+                    if let Some(window_host) = host.as_inspect_host()
+                        && !window_host.life.finished()
+                    {
+                        let _ = window_host.in_turn(|h| h.reconcile_win32_system_occluded(event_loop));
+                    }
+                    if event_loop.exiting() {
+                        break;
+                    }
+                }
+            });
+        }
+        self.finish_event_loop_turn(event_loop, modal);
+    }
+
+    fn finish_event_loop_turn(&mut self, event_loop: &ActiveEventLoop, modal: bool) {
         self.guard(event_loop, |this| {
             let _handling = crate::quit::handling();
             if !event_loop.exiting() { step_pending_hover(&mut this.hosts, HoverCoalesceEvent::Flush); } else { clear_pending_hover(); }
@@ -132,6 +151,7 @@ impl Windows {
                 let had_pending = !pending.is_empty();
                 for slot in pending {
                     if let Some(Some(host)) = this.hosts.get_mut(slot) {
+                        let _event = crate::frame::stage::loop_event(crate::LoopEventKind::User);
                         host.user_event(event_loop, WakeEvent::DisplayTick(slot));
                     }
                     if event_loop.exiting() {
@@ -310,6 +330,9 @@ impl Windows {
             if !event_loop.exiting() { sync_device_events(&this.hosts, event_loop); }
             event_loop.set_control_flow(if animating { ControlFlow::Poll }
                 else { deadline.map_or(ControlFlow::Wait, |at| ControlFlow::WaitUntil(crate::time::for_winit(at))) });
+            if modal { this.cleanup(event_loop); }
+            // Only the system wait, including a scheduled pacing deadline, is idle.
+            crate::frame::stage::loop_emit(crate::EventLoopActivity::Sleep);
         });
     }
 

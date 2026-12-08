@@ -20,6 +20,8 @@ pub mod stage;
 pub mod stall;
 #[cfg(test)]
 mod stall_tests;
+#[doc(hidden)]
+pub mod event_loop;
 pub mod surface_stats;
 pub mod touch;
 #[cfg(test)]

@@ -20,6 +20,7 @@ pub use rune_present::timing::encoded::{
 };
 pub use rune_present::timing::fast_paths::CrossBoundaryCounts;
 pub use rune_present::timing::fast_paths::FrameFastPaths;
+#[doc(hidden)] pub use rune_present::timing::event_loop::{OnEventLoop, loop_emit, loop_event};
 #[cfg(not(target_arch = "wasm32"))]
 pub use rune_present::timing::fast_paths::PacingFastPathSnapshot;
 pub use rune_present::timing::fast_paths::PaintKeepFastPathSnapshot;

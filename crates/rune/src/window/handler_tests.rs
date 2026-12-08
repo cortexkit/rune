@@ -199,3 +199,27 @@ fn display_tick_dispatches_inline_during_win32_size_move_and_defers_otherwise() 
     assert_eq!(inline_slots, vec![0]);
     assert_eq!(deferred.take(), vec![0]);
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn event_loop_hook_names_window_events_and_wakes_by_kind() {
+    use super::WakeEvent;
+    use rune_host::window::handler::{window_event_kind, user_event_kind};
+    use crate::LoopEventKind as Kind;
+    use winit::event::{DeviceId, ElementState, Ime, MouseButton, WindowEvent};
+
+    let device_id = DeviceId::dummy();
+    assert_eq!(window_event_kind(&WindowEvent::Resized(winit::dpi::PhysicalSize::new(800, 600))), Kind::Resize);
+    assert_eq!(window_event_kind(&WindowEvent::ModifiersChanged(Default::default())), Kind::Key);
+    assert_eq!(window_event_kind(&WindowEvent::Ime(Ime::Enabled)), Kind::Key);
+    assert_eq!(window_event_kind(&WindowEvent::CursorLeft { device_id }), Kind::Pointer);
+    assert_eq!(
+        window_event_kind(&WindowEvent::MouseInput { device_id, state: ElementState::Pressed, button: MouseButton::Left, time: None }),
+        Kind::Pointer,
+    );
+    assert_eq!(window_event_kind(&WindowEvent::RedrawRequested), Kind::Redraw);
+    assert_eq!(window_event_kind(&WindowEvent::Focused(true)), Kind::Window);
+    assert_eq!(window_event_kind(&WindowEvent::Moved(winit::dpi::PhysicalPosition::new(0, 0))), Kind::Window);
+    assert_eq!(user_event_kind(&WakeEvent::DisplaysChanged), Kind::Displays);
+    assert_eq!(user_event_kind(&WakeEvent::App(0)), Kind::User);
+}

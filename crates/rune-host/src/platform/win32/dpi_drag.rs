@@ -655,8 +655,11 @@ impl Win32ResizeModalHook for ResizeModalHook {
                 {
                     eprintln!("rune: resize-sync wake callback panicked");
                 }
+                // The system's modal size/move loop holds the normal event-loop wait.
+                crate::frame::stage::loop_emit(crate::EventLoopActivity::Sleep);
             }
             WM_EXITSIZEMOVE => {
+                crate::frame::stage::loop_emit(crate::EventLoopActivity::Wake);
                 let effects = step_hwnd_modal(hwnd, ModalTickEvent::ExitSizeMove);
                 let flush_pending_resize = take_pending_surface_resize(hwnd);
                 let wake = SYNC.with(|list| {

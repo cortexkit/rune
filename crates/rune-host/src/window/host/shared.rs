@@ -48,6 +48,8 @@ struct SharedFrameConfigInput {
     on_frame_stage: Option<(Option<crate::FrameGate>, Box<dyn FnMut(&crate::FrameStageEvent) + Send>)>,
     #[allow(clippy::type_complexity)]
     on_frame_observation: Option<(crate::FrameGate, Box<dyn FnMut(crate::FrameObservation<'_>) + Send>)>,
+    #[allow(clippy::type_complexity)]
+    on_event_loop: Option<Box<dyn FnMut(&crate::EventLoopEvent) + Send>>,
 }
 
 struct SharedFrameConfigCore {
@@ -160,6 +162,7 @@ fn build_shared_frame_config_core(
         crate::frame::stage::WindowObservability {
             on_frame_stage,
             on_frame_observation,
+            on_event_loop: input.on_event_loop.map(|hook| hook as crate::frame::stage::OnEventLoop),
             ..Default::default()
         },
         Some(window_key),
@@ -358,6 +361,7 @@ fn take_shared_frame_config_parts<S: 'static>(
             on_frame_presented: spec.on_frame_presented.take(),
             on_frame_stage: spec.on_frame_stage.take(),
             on_frame_observation: spec.on_frame_observation.take(),
+            on_event_loop: spec.on_event_loop.take(),
         },
         defaults,
         window_key,

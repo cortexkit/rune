@@ -181,6 +181,7 @@ fn step_pending_hover(
             #[cfg(target_os = "macos")]
             begin_turn_work_interval(&**host);
             if let Some(win_host) = host.as_inspect_host() {
+                let _event = crate::frame::stage::loop_event(crate::LoopEventKind::Pointer);
                 win_host.dispatch_coalesced_hover(pending.window, pending.position, pending.arrived_at);
             }
         }
@@ -239,10 +240,45 @@ const GPU_READY_WAKES: &[(&str, &str)] = &[
     ("startup.gpu.ready.6.begin", "startup.gpu.ready.6.end"),
 ];
 
+/// The kind `App::on_event_loop` names a window event by.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)] pub fn window_event_kind(event: &WindowEvent) -> crate::LoopEventKind {
+    use crate::LoopEventKind as Kind;
+    match event {
+        WindowEvent::Resized(_) => Kind::Resize,
+        WindowEvent::ScaleFactorChanged { .. } => Kind::ScaleChange,
+        WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_) | WindowEvent::Ime(_) => Kind::Key,
+        WindowEvent::CursorMoved { .. }
+        | WindowEvent::CursorEntered { .. }
+        | WindowEvent::CursorLeft { .. }
+        | WindowEvent::MouseWheel { .. }
+        | WindowEvent::MouseInput { .. }
+        | WindowEvent::PinchGesture { .. }
+        | WindowEvent::PanGesture { .. }
+        | WindowEvent::DoubleTapGesture { .. }
+        | WindowEvent::RotationGesture { .. }
+        | WindowEvent::TouchpadPressure { .. }
+        | WindowEvent::AxisMotion { .. }
+        | WindowEvent::Touch(_) => Kind::Pointer,
+        WindowEvent::RedrawRequested => Kind::Redraw,
+        _ => Kind::Window,
+    }
+}
+
+/// The kind `App::on_event_loop` names a wake Rune sent to its own loop by.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)] pub fn user_event_kind(event: &WakeEvent) -> crate::LoopEventKind {
+    match event {
+        WakeEvent::DisplaysChanged => crate::LoopEventKind::Displays,
+        _ => crate::LoopEventKind::User,
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 impl ApplicationHandler<WakeEvent> for Windows {
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
         self.guard(event_loop, |this| {
+            crate::frame::stage::loop_emit(crate::EventLoopActivity::Wake);
             #[cfg(target_os = "macos")]
             crate::frame::work_interval::finish_turn();
             let _handling = crate::quit::handling();
@@ -276,7 +312,10 @@ impl ApplicationHandler<WakeEvent> for Windows {
                     &mut this.hosts,
                     slot,
                     defer_display_tick,
-                    |host| host.user_event(event_loop, WakeEvent::DisplayTick(slot)),
+                    |host| {
+                        let _event = crate::frame::stage::loop_event(crate::LoopEventKind::User);
+                        host.user_event(event_loop, WakeEvent::DisplayTick(slot));
+                    },
                 ) == DisplayTickRoute::Inline
                 {
                     this.cleanup(event_loop);
@@ -284,6 +323,9 @@ impl ApplicationHandler<WakeEvent> for Windows {
                 return;
             }
             step_pending_hover(&mut this.hosts, HoverCoalesceEvent::Flush);
+            // Modal turns bracket themselves with Wake and Sleep. Deferred display ticks and
+            // hover samples are reported when dispatched, not when they are queued.
+            let _event = (!matches!(event, WakeEvent::Turn)).then(|| crate::frame::stage::loop_event(user_event_kind(&event)));
             #[cfg(all(debug_assertions, not(target_os = "android")))]
             if let WakeEvent::SaveDevState(ack) = event {
                 let entries = this.collect_dev_states();
@@ -559,6 +601,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
                 return;
             }
             step_pending_hover(&mut this.hosts, HoverCoalesceEvent::Flush);
+            let _event = crate::frame::stage::loop_event(window_event_kind(&event));
             // The last window's close ends a fast-exiting app: the window can go at once.
             #[cfg(not(target_arch = "wasm32"))]
             if matches!(event, WindowEvent::CloseRequested) && crate::quit::fast_exit_hook().is_some()
@@ -646,6 +689,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
     ) {
         let winit::event::DeviceEvent::MouseMotion { delta: (dx, dy) } = event else { return };
         self.guard(event_loop, |this| {
+            let _event = crate::frame::stage::loop_event(crate::LoopEventKind::Pointer);
             let _handling = crate::quit::handling();
             for host in this.hosts.iter_mut().flatten() {
                 host.pointer_motion(dx, dy);
@@ -654,22 +698,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        #[cfg(target_os = "windows")]
-        if crate::platform::win32::dpi_drag::take_any_system_occluded_pending() {
-            self.guard(event_loop, |this| {
-                for host in this.hosts.iter_mut().flatten() {
-                    if let Some(window_host) = host.as_inspect_host()
-                        && !window_host.life.finished()
-                    {
-                        let _ = window_host.in_turn(|h| h.reconcile_win32_system_occluded(event_loop));
-                    }
-                    if event_loop.exiting() {
-                        break;
-                    }
-                }
-            });
-        }
-        self.finish_event_loop_turn(event_loop);
+        self.finish_observed_turn(event_loop, false);
     }
 
     fn io_source_event(
@@ -678,6 +707,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
         event: winit::io_source::IoSourceEvent,
     ) {
         self.guard(event_loop, |this| {
+            let _event = crate::frame::stage::loop_event(crate::LoopEventKind::User);
             let _handling = crate::quit::handling();
             if crate::app::io_source::dispatch_event(event) {
                 for host in this.hosts.iter_mut().flatten() {
@@ -701,6 +731,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
         };
         let mut consumed = false;
         self.guard(event_loop, |this| {
+            let _event = crate::frame::stage::loop_event(crate::LoopEventKind::Key);
             let _handling = crate::quit::handling();
             let target = this
                 .hosts

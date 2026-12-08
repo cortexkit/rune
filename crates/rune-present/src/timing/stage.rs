@@ -16,6 +16,7 @@ use crate::timing::build::{
     clear_background_pipeline_builds, clear_background_present_workers,
 };
 use crate::timing::encoded::{CompletedPresentTime, FrameEncoded, FramePacingCode, PresentMarginTiming};
+use crate::timing::event_loop::OnEventLoop;
 use crate::timing::fast_paths::FrameFastPaths;
 use crate::timing::gpu::{CompletedGpuTime, GpuMeta};
 use crate::timing::touch::{TouchEncodedTiming, TouchPresentTiming};
@@ -695,6 +696,7 @@ pub struct WindowObservability {
     pub on_frame_observation: Option<ObservationRegistration>,
     pub on_window_key: Option<OnWindowKey>,
     pub on_window_focus: Option<OnWindowFocus>,
+    pub on_event_loop: Option<OnEventLoop>,
 }
 
 impl WindowObservability {
@@ -704,6 +706,7 @@ impl WindowObservability {
             on_frame_observation: self.on_frame_observation.take(),
             on_window_key: self.on_window_key.take(),
             on_window_focus: self.on_window_focus.take(),
+            on_event_loop: self.on_event_loop.take(),
         }
     }
 }

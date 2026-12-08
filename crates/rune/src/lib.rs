@@ -464,6 +464,8 @@ pub use frame::stage::{
     PointerHandled, WindowFocusEvent, WindowKeyEvent, WindowPointerEvent, WindowPointerKind,
 };
 #[cfg(feature = "full-runtime")]
+pub use rune_present::timing::event_loop::{EventLoopActivity, EventLoopEvent, LoopEventKind};
+#[cfg(feature = "full-runtime")]
 pub use frame::stage::damage_area_pct;
 #[cfg(feature = "full-runtime")]
 pub use frame::surface_stats::{Pacing, SurfaceCounts, SurfaceStats};
