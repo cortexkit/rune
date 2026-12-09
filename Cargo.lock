@@ -2432,6 +2432,7 @@ version = "0.0.1"
 dependencies = [
  "rune",
  "rune-kit",
+ "rune-knobs",
  "rune-theme-opencode",
  "wasm-bindgen",
  "wgpu",
@@ -4357,6 +4358,7 @@ dependencies = [
  "accesskit_unix",
  "accesskit_windows",
  "arboard",
+ "ash",
  "async-channel",
  "async-executor",
  "async-io",
@@ -4704,6 +4706,7 @@ dependencies = [
  "futures-lite",
  "jni-sys 0.3.1",
  "objc2 0.6.5",
+ "tempfile",
  "windows",
  "windows-core",
  "windows-registry",
