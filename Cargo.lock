@@ -4321,6 +4321,7 @@ version = "0.0.1"
 dependencies = [
  "accesskit",
  "accesskit_android",
+ "ash",
  "async-channel",
  "async-executor",
  "async-io",
@@ -4745,6 +4746,7 @@ dependencies = [
  "jni-sys 0.3.1",
  "js-sys",
  "objc2 0.6.5",
+ "tempfile",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "windows",
