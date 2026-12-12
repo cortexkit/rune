@@ -725,7 +725,20 @@ fn retained_region_in_staying_virtual_row_remounts_and_leaving_or_entering_falls
         Env::new(true, 1.0),
     );
     rt.frame(0.0);
+    // The first frame mounts the viewport rows plus a budgeted slice of the overscan; row 8 sits
+    // below that slice and enters on a follow-up fill frame. The scenarios below are about a row
+    // that is already mounted, so wait (at most two fill frames) until row 8 and its region are in.
+    let row8_content = |rt: &Runtime<State>| {
+        rt.elements().iter().any(|e| e.key.as_deref() == Some("vr8-txt") && !e.exiting)
+    };
+    for _ in 0..2 {
+        if rt.state.row8.is_mounted() && row8_content(&rt) {
+            break;
+        }
+        rt.frame(1.0 / 60.0);
+    }
     assert!(rt.state.row8.is_mounted(), "row 8 retained region must mount initially");
+    assert!(row8_content(&rt), "row 8 retained region content must be mounted before scrolling");
     assert!(!rt.state.row45.is_mounted());
 
     let r8_unmounts = Arc::new(AtomicUsize::new(0));
@@ -748,6 +761,28 @@ fn retained_region_in_staying_virtual_row_remounts_and_leaving_or_entering_falls
     assert!(rt.stats.remounts > rm0, "scroll with staying RetainedRegion row must count as remount");
     assert!(rt.state.row8.is_mounted(), "staying RetainedRegion row must remain mounted");
     assert_eq!(r8_unmounts.load(Ordering::Relaxed), 0);
+
+    // The scroll commit mounts new rows within a per-frame budget and keeps the rows it last drew,
+    // so rows 0..3 leave on a follow-up frame. Let that window move finish (at most two frames) so
+    // the splice below is isolated and row 8 sits at its shifted child position.
+    let list_range = |rt: &Runtime<State>| {
+        rt.commit
+            .virtuals
+            .iter()
+            .find(|(path, _)| path.ends_with("/list"))
+            .map(|(_, v)| v.range.clone())
+            .expect("virtual list window")
+    };
+    for _ in 0..2 {
+        if list_range(&rt).start >= 3 {
+            break;
+        }
+        rt.frame(1.0 / 60.0);
+    }
+    let range = list_range(&rt);
+    assert!(range.start >= 3, "rows 0..3 must have left the window before the splice: {range:?}");
+    assert!(range.contains(&8), "row 8 must stay in the window: {range:?}");
+    assert!(rt.state.row8.is_mounted(), "row 8 retained region must stay mounted while the window settles");
 
     // Subsequent isolated RetainedRegion splice on the staying row must still resolve its path cleanly.
     rt.update_retained(|s, tx| {
