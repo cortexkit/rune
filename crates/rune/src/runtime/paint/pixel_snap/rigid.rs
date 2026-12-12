@@ -26,6 +26,8 @@ enum RigidPhase {
         from_corr: f32,
         /// Cumulative travel (device px) since leaving `Rest` (clamped at `RIGID_RELEASE_PX`).
         travel: f32,
+        /// Growth kept this axis on its resting grid during the last step.
+        held: bool,
     },
     Settling {
         /// Correction drawn when motion stopped.
@@ -137,7 +139,7 @@ impl Glides {
                     // Brand-new owner with no prior painted rest frame: start on the nearest
                     // integer grid and release smoothly over the first `RIGID_RELEASE_PX`.
                     let from_corr = if rest_corr[a].abs() < RIGID_EPS { 0.0 } else { rest_corr[a] };
-                    phase[a] = RigidPhase::Moving { from_corr, travel: 0.0 };
+                    phase[a] = RigidPhase::Moving { from_corr, travel: 0.0, held: hold_corr[a] };
                     corr[a] = from_corr;
                     out_corr[a] = from_corr;
                     gliding[a] = true;
@@ -168,7 +170,7 @@ impl Glides {
                     } else {
                         (0.0, RIGID_RELEASE_PX)
                     };
-                    tr.phase[a] = RigidPhase::Moving { from_corr, travel };
+                    tr.phase[a] = RigidPhase::Moving { from_corr, travel, held: hold_corr[a] };
                     tr.corr[a] = from_corr;
                     out_corr[a] = from_corr;
                     gliding[a] = true;
@@ -186,12 +188,17 @@ impl Glides {
                 tr.corr[a] = rc;
                 continue;
             }
-            if moving_hint[a] || (delta > RIGID_EPS && !reflow_only[a]) {
+            // Growth may deliver its last delta after the track stops. If the held
+            // correction already fits the destination, settle it below rather than
+            // releasing it as if this delta started a new direct scroll.
+            let landed = !hold_corr[a] && matches!(tr.phase[a], RigidPhase::Moving { held: true, .. })
+                && (rc - tr.corr[a]).abs() < RIGID_EPS;
+            if moving_hint[a] || (delta > RIGID_EPS && !reflow_only[a] && !landed) {
                 let (from_corr, travel) = match tr.phase[a] {
                     RigidPhase::Rest | RigidPhase::Settling { .. } => {
                         (tr.corr[a], if hold_corr[a] { 0.0 } else { delta.min(RIGID_RELEASE_PX) })
                     }
-                    RigidPhase::Moving { from_corr, travel } => {
+                    RigidPhase::Moving { from_corr, travel, .. } => {
                         let next_travel = if hold_corr[a] { travel } else { (travel + delta).min(RIGID_RELEASE_PX) };
                         (from_corr, next_travel)
                     }
@@ -199,7 +206,7 @@ impl Glides {
                 let u = (travel / RIGID_RELEASE_PX).clamp(0.0, 1.0);
                 let c = from_corr * (1.0 - u);
                 let c = if c.abs() < RIGID_EPS { 0.0 } else { c };
-                tr.phase[a] = RigidPhase::Moving { from_corr, travel };
+                tr.phase[a] = RigidPhase::Moving { from_corr, travel, held: hold_corr[a] };
                 tr.corr[a] = c;
                 out_corr[a] = c;
                 gliding[a] = true;
@@ -374,7 +381,7 @@ impl Glides {
         self.rigid_tracks.entry(id).or_insert(RigidTrack {
             last_raw: raw,
             corr: [0.0; 2],
-            phase: [RigidPhase::Moving { from_corr: 0.0, travel: RIGID_RELEASE_PX }; 2],
+            phase: [RigidPhase::Moving { from_corr: 0.0, travel: RIGID_RELEASE_PX, held: false }; 2],
             seen: self.frame,
             snapped: [false; 2],
             snapped_y_frame: None,

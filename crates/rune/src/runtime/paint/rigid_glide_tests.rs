@@ -964,3 +964,21 @@ fn rigid_glide_hold_corr_keeps_resting_grid_phase_across_growth_travel() {
     assert_eq!(gl3, [false, false]);
     assert!(!g.easing(), "matching rest phase must not enter RIGID_SETTLE");
 }
+
+#[test]
+fn held_growth_lands_only_on_the_matching_axis_without_a_new_driver() {
+    let id = rune_motion::NodeId(104);
+    for (end, driver, expect_y) in [(-7.5, false, false), (-7.25, false, true), (-7.5, true, true)] {
+        let mut g = super::Glides::default();
+        g.begin_frame(0.0, [800.0, 600.0]);
+        g.rigid_glide(id, [-20.5; 2], [false; 2], [false; 2], true);
+        g.begin_frame(1.0 / 60.0, [800.0, 600.0]);
+        let (_, active) = g.rigid_glide_with(id, [-20.5, -12.25], [false, true], [false; 2], [false, true], true);
+        assert_eq!(active, [false, true]);
+        g.begin_frame(2.0 / 60.0, [800.0, 600.0]);
+        // X gets a direct scroll with exactly the same ending phase as its start.
+        // It never held a correction, so it must move even when Y lands.
+        let (_, active) = g.rigid_glide(id, [-7.5, end], [false, driver], [false; 2], true);
+        assert_eq!(active, [true, expect_y], "end={end}, driver={driver}");
+    }
+}
