@@ -159,16 +159,21 @@ impl Ops {
         out.reserve(self.ops.len());
         for op in &self.ops {
             let tg = &self.targets[op.first as usize..op.first as usize + op.lanes as usize];
-            let t = store.ensure(op.node, op.prop, op.class, tg) as usize;
-            if set {
-                store.set_raw(t as u32, tg);
+            let t = if set {
+                let t = store.ensure(op.node, op.prop, op.class, tg);
+                store.set_raw(t, tg);
+                t as usize
             } else {
+                // A track created here starts on its target, so the animation below changes
+                // nothing and alone would never report it: `ensure_set` sets it instead.
+                let t = store.ensure_set(op.node, op.prop, op.class, tg) as usize;
                 // `delay` is store time; the op's node may run on a scaled clock.
                 let k = store.node_time_scale(op.node);
                 let delay = if k > 0.0 { delay * k } else { delay };
                 let anim = Anim { delay: op.anim.delay + delay, ..op.anim };
                 store.animate_raw(t, tg, anim, None);
-            }
+                t
+            };
             let id = store.id_of(t);
             out.push((id, store.epoch(id).unwrap_or(0)));
         }
@@ -421,3 +426,7 @@ impl PhaseAnimator {
         };
     }
 }
+
+#[cfg(test)]
+#[path = "choreo_tests.rs"]
+mod tests;

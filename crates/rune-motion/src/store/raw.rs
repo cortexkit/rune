@@ -73,6 +73,21 @@ impl AnimationStore {
         t
     }
 
+    /// [`ensure`](Self::ensure), and when that creates the track, [`set_raw`](Self::set_raw) it
+    /// to `init`: the first sight of a property is a set, as with the typed
+    /// [`animate`](Self::animate). The set is what reports the new track to whoever reads the
+    /// touched tracks after the next tick, so a `Scene` node adopts and presents it. An existing
+    /// track is returned untouched.
+    pub(crate) fn ensure_set(&mut self, node: NodeId, prop: PropId, class: PropClass, init: &[f32]) -> u32 {
+        if let Some(&t) = self.index.get(&(node.0, prop.0)) {
+            self.check_lanes(t as usize, init.len());
+            return t;
+        }
+        let t = self.ensure(node, prop, class, init);
+        self.set_raw(t, init);
+        t
+    }
+
     pub(crate) fn id_of(&self, t: usize) -> TrackId {
         TrackId { index: t as u32, generation: self.t_meta[t].generation }
     }
