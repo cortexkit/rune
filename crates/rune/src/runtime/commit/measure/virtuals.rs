@@ -133,6 +133,9 @@ impl Measurement<'_> {
         let bound = crate::el::virtual_list::height_bound(&el.style, bounds_xy.1);
         let is_virtual = el.cold.virtual_estimate.is_some();
         let is_virtual_items = el.cold.virtual_items.is_some();
+        // Filling the list consumes its row source. Remember whether the children
+        // are built here, after the first expansion pass.
+        let lazy_children = el.cold.virtual_rows.is_some() || is_virtual_items;
         if let Some(estimate) = el.cold.virtual_estimate {
             assert!(!is_virtual_items, "element at {path:?} cannot combine `.virtual_items(..)` with `.virtualize(..)` / `.virtual_rows(..)`");
             let can_flat_list = !parent_sx && in_region && (!had_memo || root_matches);
@@ -175,6 +178,12 @@ impl Measurement<'_> {
                 self.key_diagnostics,
                 self.virtual_culled,
             );
+        }
+        // A lazily built child may carry a retained region its builder did not create in this
+        // pass, such as a clone of an element built earlier. Nothing marks that region as seen, so
+        // the expansion pass after `window_tree` would skip it and the region would never mount.
+        if lazy_children && el.children.iter().any(Self::may_have_retained_in) {
+            crate::memo::note_retained_seen();
         }
         let scrolls_y = el.cold.scroll.is_some() && el.cold.scroll_axes.y();
         let scrolls_x = el.cold.scroll.is_some() && el.cold.scroll_axes.x();

@@ -899,3 +899,69 @@ fn cloned_entering_retained_region_row_falls_back_from_remount() {
         "cloned entering RetainedRegion child must mount"
     );
 }
+
+#[test]
+fn cloned_retained_child_from_virtual_items_expands_and_mounts() {
+    use crate::RetainedRegion;
+
+    // The item source hands back a clone of an element built before the view ran, so no
+    // `RetainedRegion::view` call happens while the items are built.
+    struct Items {
+        keys: RefCell<Vec<String>>,
+        version: Cell<u64>,
+        prebuilt: El,
+    }
+    impl VirtualItems for Items {
+        fn version(&self) -> u64 { self.version.get() }
+        fn keys(&self) -> Vec<String> { self.keys.borrow().clone() }
+        fn build(&self, key: &str) -> El {
+            if key == "ret" {
+                self.prebuilt.clone()
+            } else {
+                row().w(300.0).h(30.0).child(text(key.to_owned()))
+            }
+        }
+    }
+    struct App {
+        region: RetainedRegion,
+        items: Rc<Items>,
+        tick: u32,
+    }
+    fn view(s: &App, _: &mut Cx<App>) -> El {
+        col().size(300.0, 240.0).child(
+            col().key("items").size(300.0, 200.0).virtual_items(Rc::clone(&s.items) as Rc<dyn VirtualItems>),
+        )
+    }
+
+    let region = RetainedRegion::new();
+    let prebuilt = col().size(300.0, 40.0).child(
+        region
+            .view("vi-ret", |s: &App, _| text(format!("ret:{}", s.tick)).key("vi-ret-txt").size(300.0, 40.0))
+            .size(300.0, 40.0),
+    );
+    let items = Rc::new(Items {
+        keys: RefCell::new(vec!["a".into(), "b".into()]),
+        version: Cell::new(1),
+        prebuilt,
+    });
+    let mut rt = Runtime::new(
+        App { region, items: Rc::clone(&items), tick: 0 },
+        view,
+        (300.0, 240.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert!(!rt.state.region.is_mounted());
+
+    // The cloned item enters the mounted set.
+    items.keys.borrow_mut().push("ret".into());
+    items.version.set(2);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.region.is_mounted(), "cloned RetainedRegion item must expand and mount");
+    let txt = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("vi-ret-txt") && !e.exiting)
+        .and_then(|e| e.text);
+    assert_eq!(txt.as_deref(), Some("ret:0"), "cloned RetainedRegion item content must mount");
+}
