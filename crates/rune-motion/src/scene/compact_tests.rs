@@ -75,6 +75,22 @@ fn scene_estimated_bytes_tracks_growth_and_shrink_to_live() {
         scene.remove(NodeId(10 + i));
     }
     scene.frame_at(1.0);
+    // The last frame of the exits still belongs to the reader. A trim must
+    // release dead slots immediately, but it must not discard that frame.
+    let exits = scene.changed().to_vec();
+    let paint = scene.paint_changed().to_vec();
+    assert_eq!(exits.len(), 1000);
+    scene.shrink_to_live();
+    assert_eq!(scene.changed(), exits.as_slice());
+    assert_eq!(scene.paint_changed(), paint.as_slice());
+    assert_eq!(scene.nodes.len(), 1);
+    assert!(scene.store().estimated_bytes() < peak_store / 4);
+    let unread = exits.len() * size_of::<Presented>() + paint.len() * size_of::<NodeId>();
+    assert!(scene.estimated_bytes() - unread < peak_scene / 4);
+
+    // Only the next frame releases the exit snapshots themselves.
+    scene.frame_at(1.1);
+    assert!(scene.changed().is_empty() && scene.paint_changed().is_empty());
     scene.shrink_to_live();
     let rested_scene = scene.estimated_bytes();
     let rested_store = scene.store().estimated_bytes();
@@ -771,7 +787,10 @@ fn settled_at_base_tracks_retire_and_idle_out_buffer_shrinks_to_256() {
     scene.shrink_to_live();
     assert_eq!(scene.store.track_len(), 2, "only non-base OPACITY and no-base SCROLL survive");
     assert_eq!(scene.nodes[scene.slot(sample_id).unwrap()].track_mask, 0, "retired node clears track_mask");
-    assert!(scene.cold_tracks.is_empty() && scene.cold_tracks.capacity() == 0);
+    // SCROLL lives in the cold table, unlike OPACITY. Its handle must survive the remap.
+    assert_eq!(scene.cold_tracks.len(), 1);
+    let scroll = scene.node_track(scene.slot(keep_scroll).unwrap(), prop::SCROLL.id).unwrap();
+    assert_eq!(scene.store.track_id(keep_scroll, prop::SCROLL), Some(scroll));
     assert!(scene.out.capacity() <= 256, "idle Scene::out shrank to <= 256: {}", scene.out.capacity());
     assert!(
         scene.paint_changed.capacity() <= 256,
@@ -790,6 +809,10 @@ fn settled_at_base_tracks_retire_and_idle_out_buffer_shrinks_to_256() {
     assert!(scene.frame_at(4.05).animating, "retired node animates smoothly from settled base frame");
     assert!(!scene.frame_at(8.0).animating);
     assert_eq!(scene.presented(sample_id).unwrap().rect, Rect::new(32.0, 0.0, 240.0, 8.0));
+    scene.unmount(keep_scroll);
+    scene.shrink_to_live();
+    assert!(scene.cold_tracks.is_empty() && scene.cold_tracks.capacity() == 0);
+    assert_eq!(scene.get(keep_opacity, prop::OPACITY), Some(0.4));
 }
 
 #[test]
