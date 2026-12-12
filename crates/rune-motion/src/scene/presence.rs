@@ -387,24 +387,31 @@ impl Scene {
         if rem.blur > 0.0 && !self.can_admit_presence_blur(Some(i)) {
             rem.blur = 0.0;
         }
-        let extra_delay = if self.presence_entering(i) || !delay.is_finite() {
-            0.0
-        } else {
-            delay.max(0.0)
-        };
+        let hold = if delay.is_finite() { delay.max(0.0) } else { 0.0 };
+        let skip_hold = hold > 0.0 && self.presence_entering(i);
+        let extra_delay = if skip_hold { 0.0 } else { hold };
         let mut exit = self.exit_anim(i);
         let base_delay = if exit.delay.is_finite() { exit.delay.max(0.0) } else { 0.0 };
         exit.delay = base_delay + extra_delay;
         exit.preserve_reduced_easing = false;
-        let fx_exit = match self.exit_opacity_anim(i) {
+        let mut fx_exit = match self.exit_opacity_anim(i) {
             Some(mut a) => {
                 let base_fx_delay = if a.delay.is_finite() { a.delay.max(0.0) } else { 0.0 };
                 a.delay = base_fx_delay + extra_delay;
                 a.preserve_reduced_easing = false;
                 Some(a)
             }
-            None => self.presence_opacity_track(i).map(|_| exit),
+            None => self.presence_opacity_track(i).map(|_| Anim { token: 0, ..exit }),
         };
+        // A skipped hold must start fading on the next frame, even if the
+        // entrance spring was still brightening. Keep the movement and its
+        // completion on the original track, and redirect only the fade.
+        if skip_hold && rem.opacity < 1.0 {
+            let fade = fx_exit.unwrap_or(Anim { token: 0, ..exit });
+            if fade.velocity == crate::curve::Velocity::Inherit {
+                fx_exit = Some(Anim { velocity: crate::curve::Velocity::Zero, ..fade });
+            }
+        }
         let acts = self.phase_step(i, PhaseEvent::Exit { p, p_fx, rem, exit, fx_exit });
         self.apply(i, acts);
     }
@@ -476,7 +483,7 @@ impl Scene {
         }
         let fx_entrance = self
             .enter_opacity_anim(i)
-            .or_else(|| self.presence_opacity_track(i).map(|_| entrance))
+            .or_else(|| self.presence_opacity_track(i).map(|_| Anim { token: 0, ..entrance }))
             .map(|mut a| {
                 if !ins.is_opacity_only() {
                     a.preserve_reduced_easing = false;

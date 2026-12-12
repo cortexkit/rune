@@ -182,6 +182,65 @@ fn removing_while_entering_ignores_exit_delay() {
 }
 
 #[test]
+fn skipped_exit_hold_fades_on_the_next_frame_without_resetting_spatial_motion() {
+    let mid = NodeId(1);
+    let (mut delayed, mut plain) = (scene(), scene());
+    for s in [&mut delayed, &mut plain] {
+        s.insert(mid, spec(), Mount::Animated);
+        s.frame_at(0.05);
+    }
+    let before = delayed.presented(mid).unwrap().opacity;
+    assert!(before > 0.0 && before < 1.0);
+    delayed.remove_delayed(mid, 0.3);
+    plain.remove(mid);
+    assert_eq!(delayed.store().waiting_until(), None);
+
+    let mut previous = before;
+    for t in [0.05, 0.05 + 1.0 / HZ, 0.08, 0.10, 0.15] {
+        delayed.frame_at(t);
+        plain.frame_at(t);
+        let pose = delayed.presented(mid).unwrap();
+        assert!(matches!(pose.phase, Phase::Exiting { .. }));
+        assert_eq!(pose.rect, plain.presented(mid).unwrap().rect);
+        if t == 0.05 {
+            assert!((pose.opacity - before).abs() < 1e-5, "no jump when the exit starts");
+        } else {
+            assert!(pose.opacity < previous, "opacity rose from {previous} to {} at {t}", pose.opacity);
+        }
+        previous = pose.opacity;
+    }
+    assert!(delayed.presented(mid).unwrap().opacity < before);
+}
+
+#[test]
+fn a_revived_exit_has_only_one_completion_per_configured_animation() {
+    let mid = NodeId(1);
+    let mut s = scene();
+    s.insert(mid, spec(), Mount::Animated);
+    s.frame_at(0.05);
+    s.remove_delayed(mid, 0.3);
+    s.frame_at(0.08);
+    let leaving = s.presented(mid).unwrap();
+    s.set_transition_motion(mid, Curve::linear(0.2).completion(41), Curve::linear(0.2).completion(42));
+    s.insert(mid, spec(), Mount::Animated);
+    s.frame_at(0.08);
+    assert!((s.presented(mid).unwrap().opacity - leaving.opacity).abs() < 1e-5);
+    let completions = |s: &Scene| {
+        s.store().events().iter().filter_map(|ev| match ev {
+            rune_motion::MotionEvent::Completed { token, finished, .. } => Some((*token, *finished)),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    s.frame_at(1.5);
+    assert_eq!(s.phase(mid), Some(Phase::Present));
+    assert_eq!(completions(&s), [(41, true)]);
+    s.remove(mid);
+    s.frame_at(1.9);
+    assert!(!s.contains(mid));
+    assert_eq!(completions(&s), [(42, true)]);
+}
+
+#[test]
 fn non_positive_and_non_finite_delays_start_immediately() {
     for bad in [0.0, -0.5, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         let mut s = scene();
