@@ -47,6 +47,9 @@ pub(super) struct RigidTrack {
     /// still continues from `round(prev_raw) - raw` without a frame-1 jump across a half-pixel
     /// boundary.
     snapped: [bool; 2],
+    /// Frame number on which `was_snapped[1]` landed this owner at `Rest` (used so idle
+    /// descendant `.growth()` stacks snap cleanly alongside an ancestor scroll jump).
+    snapped_y_frame: Option<u32>,
 }
 
 /// Effective rigid translation (device px) on each axis: `rigid + rigid_corr` while a rigid
@@ -83,6 +86,22 @@ impl Glides {
         reflow_only: [bool; 2],
         wake_direct: bool,
     ) -> ([f32; 2], [bool; 2]) {
+        self.rigid_glide_with(id, raw, moving_hint, reflow_only, [false, false], wake_direct)
+    }
+
+    /// Like [`Self::rigid_glide`], with `hold_corr[a]` keeping the resting pixel-grid phase
+    /// `from_corr` locked across growth-driven motion (pinned tails / anchored folds) instead of
+    /// releasing `from_corr -> 0` and drifting back over `RIGID_SETTLE`. Moving rows still glide
+    /// continuously sub-pixel, while stationary tail rows stay locked on their exact resting pixels.
+    pub(in crate::runtime) fn rigid_glide_with(
+        &mut self,
+        id: NodeId,
+        raw: [f32; 2],
+        moving_hint: [bool; 2],
+        reflow_only: [bool; 2],
+        hold_corr: [bool; 2],
+        wake_direct: bool,
+    ) -> ([f32; 2], [bool; 2]) {
         let (t, frame) = (self.t, self.frame);
         let rest_corr = [round(raw[0]) - raw[0], round(raw[1]) - raw[1]];
         if self.settled || self.reduced_motion || self.cpu_integer_rigid {
@@ -96,6 +115,7 @@ impl Glides {
                     tr.phase = [RigidPhase::Rest; 2];
                     tr.seen = frame;
                     tr.snapped = [false; 2];
+                    tr.snapped_y_frame = None;
                 })
                 .or_insert(RigidTrack {
                     last_raw: raw,
@@ -103,6 +123,7 @@ impl Glides {
                     phase: [RigidPhase::Rest; 2],
                     seen: frame,
                     snapped: [false; 2],
+                    snapped_y_frame: None,
                 });
             return ([0.0; 2], [false; 2]);
         }
@@ -122,7 +143,7 @@ impl Glides {
                     gliding[a] = true;
                 }
             }
-            self.rigid_tracks.insert(id, RigidTrack { last_raw: raw, corr, phase, seen: frame, snapped: [false; 2] });
+            self.rigid_tracks.insert(id, RigidTrack { last_raw: raw, corr, phase, seen: frame, snapped: [false; 2], snapped_y_frame: None });
             return (out_corr, gliding);
         };
         tr.seen = frame;
@@ -139,7 +160,9 @@ impl Glides {
                     // Seed `from_corr = round(prev_rigid) - rigid_now` so motion crossing a
                     // half-pixel boundary on frame 1 (e.g. 10.49 -> 10.51 px) continues from
                     // 10.0 px with zero jump and releases smoothly over the first 1 px.
-                    let (from_corr, travel) = if delta < RIGID_RELEASE_PX {
+                    let (from_corr, travel) = if hold_corr[a] {
+                        (if rc.abs() < RIGID_EPS { 0.0 } else { rc }, 0.0)
+                    } else if delta < RIGID_RELEASE_PX {
                         let fc = round(prev_raw) - raw[a];
                         (if fc.abs() < RIGID_EPS { 0.0 } else { fc }, 0.0)
                     } else {
@@ -152,6 +175,10 @@ impl Glides {
                 } else {
                     tr.phase[a] = RigidPhase::Rest;
                     tr.corr[a] = rc;
+                    if a == 1 {
+                        tr.snapped_y_frame = Some(frame);
+                        self.snapped_y_this_frame = true;
+                    }
                 }
                 continue;
             }
@@ -162,10 +189,11 @@ impl Glides {
             if moving_hint[a] || (delta > RIGID_EPS && !reflow_only[a]) {
                 let (from_corr, travel) = match tr.phase[a] {
                     RigidPhase::Rest | RigidPhase::Settling { .. } => {
-                        (tr.corr[a], delta.min(RIGID_RELEASE_PX))
+                        (tr.corr[a], if hold_corr[a] { 0.0 } else { delta.min(RIGID_RELEASE_PX) })
                     }
                     RigidPhase::Moving { from_corr, travel } => {
-                        (from_corr, (travel + delta).min(RIGID_RELEASE_PX))
+                        let next_travel = if hold_corr[a] { travel } else { (travel + delta).min(RIGID_RELEASE_PX) };
+                        (from_corr, next_travel)
                     }
                 };
                 let u = (travel / RIGID_RELEASE_PX).clamp(0.0, 1.0);
@@ -349,6 +377,23 @@ impl Glides {
             phase: [RigidPhase::Moving { from_corr: 0.0, travel: RIGID_RELEASE_PX }; 2],
             seen: self.frame,
             snapped: [false; 2],
+            snapped_y_frame: None,
         });
+    }
+
+    /// Whether any rigid owner snapped Y to `Rest` on the current paint frame.
+    #[inline]
+    pub(in crate::runtime) fn any_snapped_y_this_frame(&self) -> bool {
+        self.snapped_y_this_frame
+    }
+
+    /// Whether rigid owner `id` snapped Y to `Rest` on the current paint frame.
+    #[inline]
+    pub(in crate::runtime) fn snapped_y_this_frame(&self, id: NodeId) -> bool {
+        self.snapped_y_this_frame
+            && self
+                .rigid_tracks
+                .get(&id)
+                .is_some_and(|tr| tr.snapped_y_frame == Some(self.frame))
     }
 }
