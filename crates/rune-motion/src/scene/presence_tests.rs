@@ -390,19 +390,30 @@ fn presence_blur_budget_tracks_land_now_and_unmount_accurately() {
     scene.unmount(NodeId(2));
     assert_eq!(scene.active_presence_blurs(), cap - 2);
 
-    // Two slots freed -> next two blur, third degrades cleanly to landed (blur-only transition).
+    // a and b take the freed slots. The two over budget lose only their blur:
+    // c lands at once, while d still has the preset's fade to play.
     let a = NodeId(100);
     let b = NodeId(101);
     let c = NodeId(102);
+    let d = NodeId(103);
+    let blur_only = Transition { insertion: crate::Effect::blur(2.0), ..tr };
     scene.insert(a, spec(0.0, 0.0, 20.0, 20.0).transition(tr), Mount::Animated);
     scene.insert(b, spec(0.0, 0.0, 20.0, 20.0).transition(tr), Mount::Animated);
-    scene.insert(c, spec(0.0, 0.0, 20.0, 20.0).transition(tr), Mount::Animated);
+    scene.insert(c, spec(0.0, 0.0, 20.0, 20.0).transition(blur_only), Mount::Animated);
+    scene.insert(d, spec(0.0, 0.0, 20.0, 20.0).transition(tr), Mount::Animated);
     assert_eq!(scene.active_presence_blurs(), cap);
     scene.frame_at(0.0);
     assert!(scene.presented(a).unwrap().blur > 1.5);
     assert!(scene.presented(b).unwrap().blur > 1.5);
     assert_eq!(scene.presented(c).unwrap().blur, 0.0);
     assert_eq!(scene.phase(c), Some(Phase::Present));
+    assert_eq!(scene.presented(d).unwrap().blur, 0.0);
+    assert_eq!(scene.phase(d), Some(Phase::Entering));
+    assert_eq!(scene.presented(d).unwrap().opacity, 0.0);
+    scene.frame_at(3.0);
+    assert_eq!(scene.phase(d), Some(Phase::Present));
+    assert_eq!(scene.presented(d).unwrap().opacity, 1.0);
+    assert_eq!(scene.active_presence_blurs(), 0);
 }
 
 #[test]
