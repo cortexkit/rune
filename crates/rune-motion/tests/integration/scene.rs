@@ -499,6 +499,27 @@ fn a_trailing_child_rests_where_its_parent_does() {
 }
 
 #[test]
+fn rest_only_reports_a_difference_visible_on_the_presented_grid() {
+    let id = NodeId(1);
+    let mut scene = Scene::new();
+    scene.set_pixel_scale(1.0);
+    scene.insert(id, spec(0.0, 0.0, 20.0, 20.0), Mount::Initial);
+    scene.frame_at(0.0);
+    let target = Rect::new(0.0, 1.0 / 256.0, 20.0, 20.0);
+    scene.animate(id, prop::OFFSET, Vec2::new(0.0, target.y), Curve::linear(0.5));
+    scene.frame_at(0.0);
+    assert_eq!(scene.exact_rest(id), Some(target));
+    assert_eq!(scene.presented(id).unwrap().rect.y, 0.0);
+    assert_eq!(scene.rest(id), None, "no visible change at 1x");
+
+    // Both endpoints still use the previous frame's grid until the new scale is presented.
+    scene.set_pixel_scale(8.0);
+    assert_eq!(scene.rest(id), None);
+    scene.frame_at(0.0);
+    assert_eq!(scene.rest(id), Some(target), "visible change at 8x");
+}
+
+#[test]
 fn a_bottom_riding_child_stays_pinned_while_parent_grows_upward() {
     let (root, panel, field, exiting) = (NodeId(1), NodeId(2), NodeId(3), NodeId(4));
     let mut s = Scene::new();
