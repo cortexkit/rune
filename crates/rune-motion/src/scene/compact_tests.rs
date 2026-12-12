@@ -94,6 +94,8 @@ fn scene_estimated_bytes_tracks_growth_and_shrink_to_live() {
         "shrink_to_live must drop store bytes: {} vs {peak_store}",
         scene.store().estimated_bytes()
     );
+    let unread_bytes = unread_changed.len() * size_of::<Presented>() + unread_paint.len() * size_of::<NodeId>();
+    assert!(scene.estimated_bytes() - unread_bytes < peak_scene / 4);
 
     // Once a clean idle frame drains unread outputs, `shrink_to_live()` trims output buffers too.
     scene.frame_at(1.1);
@@ -835,6 +837,7 @@ fn settled_at_base_tracks_retire_and_idle_out_buffer_shrinks_to_256() {
     scene.unmount(keep_scroll);
     scene.shrink_to_live();
     assert!(scene.store.track_id(keep_scroll, prop::SCROLL).is_none());
+    assert_eq!(scene.get(keep_opacity, prop::OPACITY), Some(0.4));
     assert!(
         scene.cold_tracks.is_empty() && scene.cold_tracks.capacity() == 0,
         "unmounting keep_scroll releases cold_tracks capacity: len={}, cap={}",
