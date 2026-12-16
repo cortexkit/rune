@@ -225,7 +225,7 @@ impl RuntimeCore {
         let physical_key = one.physical_key;
         if self.element_key(app, ev, one, layer_scope) { return Handled; }
         one.physical_key = None;
-        if self.default_button_key(app, ev, one, layer_scope) { return Handled; }
+        if self.default_button_key(app, ev, one, layer_scope, physical_key) { return Handled; }
         one.physical_key = physical_key;
         if self.playground_nav(app, ev, one) { return Handled; }
         if self.focused_input().is_some() {
@@ -265,7 +265,7 @@ impl RuntimeCore {
                 return Handled;
             }
         }
-        if self.focus_key(app, ev, shown, layer_scope, one) { return Handled; }
+        if self.focus_key(app, ev, shown, layer_scope, one, physical_key) { return Handled; }
         if ev.edit_command_on(key_platform) == Some('v') && let Some(target) = self.paste_target() {
             // Capture the target in event order, before another queued click can
             // change focus. An empty/image clipboard still consumes the command.
@@ -319,13 +319,14 @@ impl RuntimeCore {
                 return Handled;
             }
             let layout = self.focused_layout();
-            if self.with_focused(
+            if self.with_focused_key(
                 app,
                 |e| {
                     let view = layout.as_ref().map(TextLayout::view);
                     if read_only { e.key_in_read_only_on(ev, view, key_platform) } else { e.key_in_on(ev, view, key_platform) }
                 },
                 one,
+                physical_key,
             ) {
                 #[cfg(any(target_os = "linux", test))]
                 if ev.edit_command_on(key_platform) == Some('a') {
@@ -711,15 +712,20 @@ impl RuntimeCore {
 
     #[inline]
     pub(crate) fn with_focused(&mut self, app: &mut dyn AppDriver, f: impl FnOnce(&mut crate::edit::TextEdit) -> EditOutcome, tx: &mut Tx) -> bool {
+        self.with_focused_key(app, f, tx, None)
+    }
+
+    #[inline]
+    fn with_focused_key(&mut self, app: &mut dyn AppDriver, f: impl FnOnce(&mut crate::edit::TextEdit) -> EditOutcome, tx: &mut Tx, submit_key: Option<crate::PhysicalKeyCode>) -> bool {
         let mut f = Some(f);
-        self.with_focused_state_dyn(app, &mut |state, access, _| access(state).map_or_else(EditOutcome::default, f.take().expect("focused edit runs once")), tx)
+        self.with_focused_state_dyn(app, &mut |state, access, _| access(state).map_or_else(EditOutcome::default, f.take().expect("focused edit runs once")), tx, submit_key)
     }
 
     /// [`Self::with_focused`] for an edit that needs the app state (an app's paste hook).
     #[inline]
     pub(in crate::runtime) fn with_focused_state(&mut self, app: &mut dyn AppDriver, f: impl FnOnce(crate::states::States<'_>, &crate::el::EditFn, &mut Tx) -> EditOutcome, tx: &mut Tx) -> bool {
         let mut f = Some(f);
-        self.with_focused_state_dyn(app, &mut |state, access, tx| f.take().expect("focused edit runs once")(state, access, tx), tx)
+        self.with_focused_state_dyn(app, &mut |state, access, tx| f.take().expect("focused edit runs once")(state, access, tx), tx, None)
     }
 
     fn with_focused_state_dyn(
@@ -727,6 +733,7 @@ impl RuntimeCore {
         app: &mut dyn AppDriver,
         f: &mut dyn FnMut(crate::states::States<'_>, &crate::el::EditFn, &mut Tx) -> EditOutcome,
         tx: &mut Tx,
+        submit_key: Option<crate::PhysicalKeyCode>,
     ) -> bool {
         if self.focused_input_disabled() { return false; }
         let Some(path) = self.kbd.focus.owned() else { return false };
@@ -790,18 +797,24 @@ impl RuntimeCore {
         if out.blur {
             self.set_focus(app, None, self.kbd.focus.keyboard());
         }
+        // Only submission is a key activation. Changes to the text or the
+        // selection above don't inherit the key that caused the edit.
         let mut delegated_default = false;
-        if out.submit
-            && let Some(sub) = submit
-        {
-            log_event!(self, "submit {path}");
-            tx.commit = tx.commit.animated();
-            sub(app.states(), tx);
-        } else if out.submit {
-            // A field with nothing to submit passes Return to the default button, as in a sheet.
-            let layer_scope = self.active_key_layer().filter(|&l| self.focus_inside_layer(l));
-            delegated_default = self.press_default_button_in(app, tx, layer_scope);
-            if !delegated_default && layer_scope.is_some() {
+        if out.submit {
+            let previous = std::mem::replace(&mut tx.physical_key, submit_key);
+            let mut declined_in_layer = false;
+            if let Some(sub) = submit {
+                log_event!(self, "submit {path}");
+                tx.commit = tx.commit.animated();
+                sub(app.states(), tx);
+            } else {
+                // A field with nothing to submit passes Return to the default button, as in a sheet.
+                let layer_scope = self.active_key_layer().filter(|&l| self.focus_inside_layer(l));
+                delegated_default = self.press_default_button_in(app, tx, layer_scope);
+                declined_in_layer = !delegated_default && layer_scope.is_some();
+            }
+            tx.physical_key = previous;
+            if declined_in_layer {
                 tx.commit = prev_commit;
                 return false;
             }

@@ -433,6 +433,9 @@ name = "pixel_stability"
 name = "public_api"
 
 [[test]]
+name = "physical_press"
+
+[[test]]
 name = "alloc"
 
 [[test]]

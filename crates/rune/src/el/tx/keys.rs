@@ -75,8 +75,10 @@ impl Tx {
     /// character, which moves between layouts once Shift is held (`⌘⇧7` arrives as
     /// `Key::Command('&')` on a US layout and `Key::Command('/')` on a German one), so a shifted
     /// shortcut matches this instead: `tx.physical_key() == Some(PhysicalKeyCode::Digit7)`.
+    /// Also available to [`El::on_press`](crate::El::on_press) when Return or Space presses the
+    /// focused control, and to the submit handler or default button activated by Return.
     /// `None` for a key with no physical origin (`Runtime::key`, a script's `"key"` without a
-    /// `"code"`) and outside key handlers. Headless hosts and embedders can supply both with
+    /// `"code"`) and outside these handlers. Headless hosts and embedders can supply both with
     /// [`Runtime::key_with`](crate::Runtime::key_with) or
     /// [`Runtime::physical_key_input`](crate::Runtime::physical_key_input).
     pub fn physical_key(&self) -> Option<crate::PhysicalKeyCode> { self.physical_key }

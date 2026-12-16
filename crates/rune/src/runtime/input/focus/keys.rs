@@ -148,11 +148,14 @@ impl RuntimeCore {
 
     /// Return with no modifiers presses the window's default button (`El::default_button`)
     /// unless the focused element takes Return itself. Text fields decide in `with_focused`.
-    pub(in crate::runtime) fn default_button_key(&mut self, app: &mut dyn AppDriver, ev: &KeyEvent, tx: &mut Tx, layer_scope: Option<usize>) -> bool {
+    pub(in crate::runtime) fn default_button_key(&mut self, app: &mut dyn AppDriver, ev: &KeyEvent, tx: &mut Tx, layer_scope: Option<usize>, press_key: Option<crate::PhysicalKeyCode>) -> bool {
         if self.kbd.focus.path().is_none() && self.focus_menu_bar_key(app, ev, tx) { return true; }
         if ev.key != Key::Enter || ev.mods != crate::Mods::default() { return false; }
         if self.focused_input().is_some() || self.focused_index().is_some_and(|i| self.takes_return(i)) { return false; }
-        self.press_default_button_in(app, tx, layer_scope)
+        let previous = std::mem::replace(&mut tx.physical_key, press_key);
+        let pressed = self.press_default_button_in(app, tx, layer_scope);
+        tx.physical_key = previous;
+        pressed
     }
 
     /// Presses the default button, if one is in reach (and inside `layer_scope`, when set); a
@@ -456,7 +459,7 @@ impl RuntimeCore {
     }
 
     /// `shown`: the focus highlight was visible before this key arrived.
-    pub(in crate::runtime) fn focus_key(&mut self, app: &mut dyn AppDriver, ev: &KeyEvent, shown: bool, layer_scope: Option<usize>, tx: &mut Tx) -> bool {
+    pub(in crate::runtime) fn focus_key(&mut self, app: &mut dyn AppDriver, ev: &KeyEvent, shown: bool, layer_scope: Option<usize>, tx: &mut Tx, press_key: Option<crate::PhysicalKeyCode>) -> bool {
         // WAI-ARIA Select-Only Combobox: Alt+Down opens a focused combobox popup.
         if ev.mods.alt && !(ev.mods.cmd || ev.mods.ctrl || ev.mods.logo || ev.mods.shift) && ev.key == Key::Down {
             let Some(i) = self.focused_index().filter(|&i| self.can_focus(i)) else { return false; };
@@ -687,7 +690,11 @@ impl RuntimeCore {
                 return true;
             }
             if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() {
+                // This is the press caused by Return or Space, not a focus
+                // move. Forward only the code the host actually supplied.
+                let previous = std::mem::replace(&mut tx.physical_key, press_key);
                 f(app.states(), tx);
+                tx.physical_key = previous;
                 if self.is_node_local_only(i) { tx.local_only = true; }
             } else {
                 tx.local_only = true;
