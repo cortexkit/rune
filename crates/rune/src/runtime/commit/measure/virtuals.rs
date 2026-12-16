@@ -69,6 +69,7 @@ impl Measurement<'_> {
             } else {
                 (scroll.local.h, nodes[ci].target[1], scroll.target[1], nodes[ci].local.h)
             };
+            let resized = v.viewport > 0.0 && vp_ext > 0.0 && v.viewport != vp_ext;
             v.viewport = vp_ext;
             v.top = (c_pos - s_pos).max(0.0);
             if v.nested {
@@ -78,6 +79,12 @@ impl Measurement<'_> {
             let sticky = !v.horizontal && scroll_spec.stick_bottom;
             let kept = self.scroll_requests.keeps().any(|k| k.viewport == v.scroll_path);
             let held = !v.horizontal && sticky && (pin_bottom || (!kept && self.scrolls.get(&scroll.id).is_none_or(|s| s.pinned())));
+            // A sibling can change the height after we picked rows against the
+            // previous viewport. Select again at the measured height, except
+            // on a fresh mount that spreads offscreen rows across frames.
+            if held && resized && self.pass.trusts_estimates() && !v.nested && !v.has_deferred_pinned_fill() {
+                retry |= v.pinned_window_changed();
+            }
             let owned = self.scroll_requests.owns(&v.scroll_path);
             let anchor_owned = self.scroll_requests.owns_anchor(&v.scroll_path);
             retry |= resize_proportion::finish_measured(

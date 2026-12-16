@@ -73,6 +73,13 @@ impl VirtualList {
         (start, self.extents.first_starting_at_or_after_with_pad(pad, hi))
     }
 
+    /// A sticky viewport can shrink without ever exposing an unmounted row.
+    /// Its old overscan may then be much larger than the new window needs.
+    pub(crate) fn pinned_window_changed(&self) -> bool {
+        let (start, end) = self.overscan(self.max_offset());
+        self.mounted_row_range() != (self.pinned_window_start(start, end)..end)
+    }
+
     /// How much mounted content lies outside the overscan around `offset`: rows that grew since
     /// the window was picked and lay out for nothing.
     pub(crate) fn spare(&self, offset: f64, pinned: bool) -> f32 {

@@ -41,6 +41,42 @@ fn assert_bit_exact<S: 'static>(memo_rt: &Runtime<S>, fresh_rt: &Runtime<S>, ste
 }
 
 #[test]
+fn pinned_window_follows_a_sibling_resize_in_the_same_commit() {
+    fn view(footer: &f32, _: &mut Cx<f32>) -> El {
+        let rows = col().key("rows").w_full().growth(GrowthSpec::default())
+            .virtual_rows(100, 20.0, |_: &f32, i| Cow::Owned(format!("row-{i}")),
+                |_: &f32, _| el().w_full().h(20.0))
+            .virtual_overscan(0.5, 0.25);
+        col().w_full().h_full()
+            .child(col().key("viewport").grow(1.0).min_h(0.0).shrink().scroll(ScrollSpec::stick_bottom()).child(rows))
+            .child(el().w_full().h(*footer))
+    }
+    let mut rt = Runtime::new(0.0, view, (300.0, 400.0), Env::new(false, 1.0));
+    rt.frame(0.0);
+    while rt.frame(1.0 / 60.0) {}
+    let window = |rt: &Runtime<f32>| {
+        let lists = &rt.core().commit.virtuals;
+        assert_eq!(lists.len(), 1);
+        let v = lists.values().next().unwrap();
+        let (off, pinned) = rt.core().tree.virtual_window_offset(&rt.core().scroll.scrolls, v);
+        assert!(pinned && !v.viewport_uncovered(off, pinned));
+        (v.viewport, v.range.clone())
+    };
+    assert_eq!(window(&rt), (400.0, 70..100));
+    // Both changes keep all visible rows covered. The new overscan should
+    // not depend on whether an unrelated redraw happens afterwards.
+    for (height, first) in [(80.0, 76), (0.0, 70)] {
+        rt.update(|f, _| *f = height);
+        rt.frame(0.0);
+        let resized = window(&rt);
+        rt.update(|_, _| {});
+        rt.frame(0.0);
+        assert_eq!(resized, window(&rt));
+        assert_eq!(resized, (400.0 - height, first..100));
+    }
+}
+
+#[test]
 fn settle_skips_clean_resting_memo_spans_and_snaps_animating_and_entering_spans() {
     struct State {
         use_memo: bool,
