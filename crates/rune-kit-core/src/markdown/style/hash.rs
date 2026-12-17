@@ -132,6 +132,7 @@ impl std::hash::Hash for MarkdownStyle {
         (f32_bits(size), left.map(f32_bits), top.map(f32_bits)).hash(state);
         active.map(|a| (a.mark, a.ink, a.fill, a.border)).hash(state);
         let DiagramPaint {
+            enabled,
             text,
             muted,
             surface,
@@ -150,6 +151,6 @@ impl std::hash::Hash for MarkdownStyle {
             hover_neighbours,
         } = diagram;
         (text, muted, surface, surface_border, node_fill, node_border, line, cluster_fill, note_fill, note_border).hash(state);
-        (font, f32_bits(max_width), f32_bits(min_scale), max_items, hover, hover_neighbours).hash(state);
+        (enabled, font, f32_bits(max_width), f32_bits(min_scale), max_items, hover, hover_neighbours).hash(state);
     }
 }

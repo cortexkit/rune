@@ -336,7 +336,7 @@ impl Renderer<'_> {
         #[cfg(not(feature = "mermaid"))]
         let _ = index;
         #[cfg(feature = "mermaid")]
-        {
+        if self.s.diagram.enabled {
             let open = source.is_some_and(|s| s.open);
             let lines = if open { &src[..source.map_or(src.len(), |s| s.coloured.min(src.len()))] } else { src };
             // The card sits in a bare holder, so a fence that draws nothing yet holds its place
@@ -353,11 +353,9 @@ impl Renderer<'_> {
             if open && self.streaming && crate::mermaid::may_draw(lines) {
                 return holder();
             }
-            // Mermaid source fallback stays unwrapped; wrapping applies to regular code blocks.
-            col().w_full().child(self.code(src, source, map, false).key("source"))
+            return col().w_full().child(self.code(src, source, map, false).key("source"));
         }
-        #[cfg(not(feature = "mermaid"))]
-        // Mermaid source fallback stays unwrapped; wrapping applies to regular code blocks.
+        // A view that opts out has the same source layout as a build without diagrams.
         self.code(src, source, map, false)
     }
 

@@ -161,6 +161,7 @@ const MAX_DIAGRAM_ITEMS: usize = 1_500;
 /// Colours and sizes diagrams draw with (see [`MarkdownStyle::diagram`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DiagramPaint {
+    pub enabled: bool,
     pub text: Color,
     pub muted: Color,
     pub surface: Color,
@@ -289,6 +290,7 @@ impl MarkdownStyle {
                 active: None,
             },
             diagram: DiagramPaint {
+                enabled: true,
                 text: c.text_base,
                 muted: c.text_muted,
                 surface: c.bg_base,
