@@ -324,6 +324,7 @@ fn hash_style_pair(s: &MarkdownStyle) -> (u64, u64) {
         highlight_current_ring,
         task,
         diagram,
+        draw_diagram_fences,
         #[cfg(feature = "mermaid")]
         diagram_flowchart,
         cached_digest: _,
@@ -418,6 +419,7 @@ fn hash_style_pair(s: &MarkdownStyle) -> (u64, u64) {
         u8::from(*table_hang_text),
         u8::from(*highlight),
         u8::from(*hover_neighbours),
+        u8::from(*draw_diagram_fences),
     ]);
     list_marker_shapes.hash(state);
     table_shrink.hash(state);

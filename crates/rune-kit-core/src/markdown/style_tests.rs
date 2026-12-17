@@ -532,6 +532,65 @@ fn code_block_radius_defaults_to_6_and_overrides_code_diff_and_deep_tail_cards()
 }
 
 #[test]
+#[cfg(feature = "mermaid")]
+fn diagram_fences_can_show_source_in_one_view_without_changing_the_other() {
+    let style = MarkdownStyle::neutral(false);
+    assert_eq!(hash_of(&style), hash_of(style.clone().diagram_fences(true)));
+    assert_ne!(hash_of(&style), hash_of(style.clone().diagram_fences(false)));
+    let mut rt = Runtime::new(
+        false,
+        |swap: &bool, _: &mut Cx<bool>| {
+            let doc = "```mermaid\ngraph LR\nAlpha --> Omega\n```";
+            let base = MarkdownStyle::neutral(false);
+            let plain = base.clone().diagram_fences(false);
+            let (left, right) = if *swap { (&plain, &base) } else { (&base, &plain) };
+            col().w(600.0)
+                .child(Markdown::new(doc).render(left).key("first"))
+                .child(Markdown::new(doc).render(right).key("second"))
+        },
+        (600.0, 900.0),
+        Env::new(false, 1.0),
+    );
+    for swap in [false, true] {
+        rt.update(move |state, tx| { tx.instant(); *state = swap; });
+        rt.frame(0.0);
+        let els = rt.elements();
+        for (root, draws) in [("first", !swap), ("second", swap)] {
+            let path = &els.iter().find(|e| e.key.as_deref() == Some(root)).unwrap().path;
+            let within = || els.iter().filter(|e| e.path.starts_with(path) && !e.exiting);
+            assert_eq!(within().any(|e| e.role == "figure"), draws, "{root}");
+            assert_eq!(within().any(|e| e.text.as_deref().is_some_and(|s| s.contains("Alpha --> Omega"))), !draws, "{root}");
+        }
+    }
+}
+
+#[test]
+#[cfg(feature = "mermaid")]
+fn source_only_diagram_fences_show_open_streaming_source() {
+    let mut rt = Runtime::new(
+        (),
+        |_: &(), _: &mut Cx<()>| {
+            let style = MarkdownStyle::neutral(false).diagram_fences(false);
+            col().w(600.0).child(
+                Markdown::new("```mermaid\ngraph LR\n")
+                    .streaming(true)
+                    .render(&style)
+                    .key("md"),
+            )
+        },
+        (600.0, 900.0),
+        Env::new(false, 1.0),
+    );
+    rt.frame(0.0);
+    let els = rt.elements();
+    assert!(
+        els.iter().any(|e| !e.exiting && e.text.as_deref().is_some_and(|s| s.contains("graph LR"))),
+        "source-only mode must show an open streaming fence immediately",
+    );
+    assert!(!els.iter().any(|e| !e.exiting && e.role == "figure"));
+}
+
+#[test]
 fn diagram_max_items_defaults_to_400_clamps_hashes_and_renders_large_mermaid() {
     let base = MarkdownStyle::neutral(false);
     assert_eq!(base.diagram.max_items, 400);

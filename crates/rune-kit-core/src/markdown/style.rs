@@ -174,6 +174,7 @@ pub struct MarkdownStyle {
     pub(super) highlight_current_ring: Option<(Color, f32)>,
     pub(super) task: TaskPaint,
     pub(crate) diagram: DiagramPaint,
+    pub(crate) draw_diagram_fences: bool,
     #[cfg(feature = "mermaid")]
     pub(crate) diagram_flowchart: rune_mermaid::FlowchartGeometry,
     /// Cached 128-bit `PairHasher` digest with `include_text_width == false`, cleared by every
@@ -388,6 +389,7 @@ impl MarkdownStyle {
                 top: None,
                 active: None,
             },
+            draw_diagram_fences: true,
             diagram: DiagramPaint {
                 text: c.text_base,
                 muted: c.text_muted,

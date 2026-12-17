@@ -336,6 +336,9 @@ impl MarkdownStyle {
         [set] syntax_highlight(on: bool) => highlight;
         /// The highlight of [`Markdown::selectable`] text (the kit's field selection by default).
         [set] selection(c: Color) => selection;
+        /// Draw Mermaid fences as diagrams when the `mermaid` feature is enabled (on by default).
+        /// Turn this off in views that must show the source, such as a document comparison.
+        [set] diagram_fences(on: bool) => draw_diagram_fences;
         /// Diagram nodes (and sequence participants): their fill and outline, and the colour of
         /// edges, arrows and lifelines.
         [triple] diagram(node_fill: Color, node_border: Color, line: Color) => (diagram.node_fill, diagram.node_border, diagram.line);

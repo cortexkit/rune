@@ -503,6 +503,9 @@ impl Renderer<'_> {
         index: usize,
         avail_width: Option<f32>,
     ) -> El {
+        if !self.s.draw_diagram_fences {
+            return self.code(src, source, map, false);
+        }
         let open = source.is_some_and(|s| s.open);
         let live = self.streaming && open;
         let lines = if live { source.and_then(|s| src.get(..s.coloured)).unwrap_or(src) } else { src };
