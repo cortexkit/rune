@@ -31,7 +31,7 @@ impl TextSystem {
     pub(crate) fn new_local(fonts: &[&'static [u8]], families: (&str, &str)) -> Self {
         let _warm = crate::profile::TextStageScope::enter(crate::profile::TextStage::Warm);
         // Platform word/line dictionaries for complex scripts (Windows `icu.dll`, macOS `libicucore`).
-        #[cfg(all(any(target_os = "windows", target_os = "macos"), not(feature = "segmenter-dictionaries")))]
+        #[cfg(all(any(target_os = "windows", target_os = "macos", target_os = "ios"), not(feature = "segmenter-dictionaries")))]
         crate::segmenter::install();
         #[cfg(not(test))]
         if fonts.is_empty() {
@@ -50,7 +50,7 @@ impl TextSystem {
         families: (&str, &str),
     ) -> Self {
         let _warm = crate::profile::TextStageScope::enter(crate::profile::TextStage::Warm);
-        #[cfg(all(any(target_os = "windows", target_os = "macos"), not(feature = "segmenter-dictionaries")))]
+        #[cfg(all(any(target_os = "windows", target_os = "macos", target_os = "ios"), not(feature = "segmenter-dictionaries")))]
         crate::segmenter::install();
         Self::finish_new_shared(shared, families, true)
     }
@@ -62,7 +62,7 @@ impl TextSystem {
         families: (&str, &str),
     ) -> Self {
         let _warm = crate::profile::TextStageScope::enter(crate::profile::TextStage::Warm);
-        #[cfg(all(any(target_os = "windows", target_os = "macos"), not(feature = "segmenter-dictionaries")))]
+        #[cfg(all(any(target_os = "windows", target_os = "macos", target_os = "ios"), not(feature = "segmenter-dictionaries")))]
         crate::segmenter::install();
         Self::finish_new_shared(shared, families, false)
     }

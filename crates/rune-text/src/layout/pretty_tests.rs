@@ -60,7 +60,7 @@ fn line_breaks_respect_span_and_no_wrap_ranges() {
 
 #[cfg(any(
     feature = "segmenter-dictionaries",
-    not(any(all(target_arch = "wasm32", target_os = "unknown"), target_os = "macos")),
+    not(any(all(target_arch = "wasm32", target_os = "unknown"), target_os = "macos", target_os = "ios")),
 ))]
 #[test]
 fn southeast_asian_line_breaks_match_parley_dictionaries() {
@@ -94,7 +94,7 @@ fn southeast_asian_line_breaks_match_parley_dictionaries() {
 }
 
 #[cfg(all(
-    any(all(target_arch = "wasm32", target_os = "unknown"), target_os = "macos"),
+    any(all(target_arch = "wasm32", target_os = "unknown"), target_os = "macos", target_os = "ios"),
     not(feature = "segmenter-dictionaries"),
 ))]
 #[test]

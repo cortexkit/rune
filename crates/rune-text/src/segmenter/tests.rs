@@ -638,7 +638,7 @@ mod win32_live {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod macos_live {
     use super::*;
 

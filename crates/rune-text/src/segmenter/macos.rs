@@ -1,7 +1,7 @@
-//! Word and line-break boundaries in Thai, Lao, Khmer, Burmese, Chinese and Japanese from macOS's
-//! system ICU (`/usr/lib/libicucore.A.dylib`, always present in the dyld shared cache), mirroring
-//! Windows' `icu.dll` backend (`segmenter/win32.rs`). The macOS build links none of ICU4X's
-//! complex-script dictionaries (about 3.8 MB: 2.0 MB CJK word data plus 1.8 MB
+//! Word and line-break boundaries in Thai, Lao, Khmer, Burmese, Chinese and Japanese from the
+//! system ICU of macOS and iOS (`/usr/lib/libicucore.A.dylib`, always present in the dyld shared
+//! cache on both), mirroring Windows' `icu.dll` backend (`segmenter/win32.rs`). These builds link
+//! none of ICU4X's complex-script dictionaries (about 3.8 MB: 2.0 MB CJK word data plus 1.8 MB
 //! Thai/Lao/Khmer/Burmese word and line data). Parley takes these boundaries for both word breaks
 //! inside those runs and line-break opportunities in Thai, Lao, Khmer and Burmese
 //! (`parley_engine::dictionary`), and selection / word motion take them from [`words`].
@@ -25,7 +25,7 @@ use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::OnceLock;
 
-/// Gives Parley macOS's system ICU word boundaries, once per process.
+/// Gives Parley the system ICU's word boundaries, once per process.
 pub(crate) fn install() {
     parley_engine::dictionary::set_dictionary_segmenter(dictionary_words);
 }
@@ -64,7 +64,7 @@ pub(crate) fn words(text: &str) -> Vec<usize> {
     })
 }
 
-/// Darwin `<dlfcn.h>` constants (resolved from `libSystem.B.dylib`, always linked on macOS).
+/// Darwin `<dlfcn.h>` constants (resolved from `libSystem.B.dylib`, always linked on macOS and iOS).
 const RTLD_LAZY: c_int = 0x1;
 const RTLD_LOCAL: c_int = 0x4;
 

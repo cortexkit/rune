@@ -11,10 +11,11 @@ default = ["embedded-fonts", "png", "svg", "rune-image/default"]
 # to when the app registers none. Disable when AppSpec::fonts supplies the app's own fonts to omit
 # the bytes (about 1.25 MB native).
 embedded-fonts = []
-# Windows and macOS: link ICU4X's complex-script dictionaries instead of delegating to the OS
-# (`icu.dll` on Windows, `libicucore.A.dylib` on macOS). On Windows this opts back into the ~2.0 MB
-# word dictionaries (Server Core / pre-1903); Thai/Lao/Khmer/Burmese line dictionaries stay baked.
-# On macOS this opts back into the full ~3.8 MB CJK + Southeast Asian word and line dictionaries.
+# Windows, macOS and iOS: link ICU4X's complex-script dictionaries instead of delegating to the OS
+# (`icu.dll` on Windows, `libicucore.A.dylib` on macOS and iOS). On Windows this opts back into the
+# ~2.0 MB word dictionaries (Server Core / pre-1903); Thai/Lao/Khmer/Burmese line dictionaries stay
+# baked. On macOS and iOS this opts back into the full ~3.8 MB CJK + Southeast Asian word and line
+# dictionaries.
 # Other native platforms always link `parley/complex-scripts`.
 segmenter-dictionaries = ["parley/complex-scripts"]
 # Web (`wasm32`): decode PNG-encoded embedded bitmap glyphs (`sbix`/`CBDT`) through `rune-image/png`.
@@ -57,11 +58,11 @@ unicode-segmentation = { workspace = true }
 zeno = { workspace = true }
 zeroize = { workspace = true }
 
-[target.'cfg(all(not(all(target_arch = "wasm32", target_os = "unknown")), not(target_os = "windows"), not(target_os = "macos")))'.dependencies]
+[target.'cfg(all(not(all(target_arch = "wasm32", target_os = "unknown")), not(target_os = "windows"), not(target_os = "macos"), not(target_os = "ios")))'.dependencies]
 # `complex-scripts`: Chinese and Japanese words (2.0 MB) and Thai, Lao, Khmer and Burmese words and
 # line breaks (1.8 MB); without them a Thai phrase never wraps and every CJK line logs a missing
 # segmentation model. A browser has its own (`Intl.Segmenter`, `segmenter/web.rs`), Windows has
-# its own (`icu.dll`, `segmenter/win32.rs`), and macOS has its own (`libicucore.A.dylib`,
+# its own (`icu.dll`, `segmenter/win32.rs`), and macOS and iOS have their own (`libicucore.A.dylib`,
 # `segmenter/macos.rs`); none of them link `complex-scripts` by default.
 parley = { workspace = true, features = ["std", "complex-scripts"] }
 
