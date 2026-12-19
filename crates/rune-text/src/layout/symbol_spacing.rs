@@ -157,9 +157,21 @@ pub(crate) fn merge_symbol_spacing(
     let mut extras: Vec<(Range<usize>, f32)> = Vec::new();
     for line in layout.lines() {
         clusters.clear();
+        // Parley splits one shaped run into several glyph runs where a style changes without
+        // changing the font (a keyboard symbol routed to the font the rest of the text already
+        // uses, an underlined or highlighted span), yet every glyph run's `run()` is the whole
+        // shaped run, and `visual_clusters()` walks all of it. Walking it again for each glyph
+        // run counts its clusters twice, at shifted positions, so the run's last cluster looks
+        // like it collides with its first and takes phantom spacing that widens the line past its
+        // ink. The glyph runs of one shaped run are contiguous, so the first one's offset starts
+        // the walk over all its clusters and the rest are skipped.
+        let mut walked_run = None;
         for item in line.items() {
             let PositionedLayoutItem::GlyphRun(glyph_run) = item else { continue };
             let run = glyph_run.run();
+            if walked_run.replace(run.index()) == Some(run.index()) {
+                continue;
+            }
             let font_size = run.font_size();
             if crate::is_hidden_size(font_size) || font_size <= 0.0 {
                 continue;
@@ -318,6 +330,10 @@ pub(crate) fn run_mark_y_offsets(glyph_run: &GlyphRun<'_, Ink>) -> Option<Vec<f3
     }
     any_adjusted.then_some(ys)
 }
+
+#[cfg(test)]
+#[path = "symbol_spacing_tests.rs"]
+mod split_run_tests;
 
 #[cfg(test)]
 mod tests {
