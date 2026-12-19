@@ -64,6 +64,16 @@ impl RunLayout {
         // order under an unstable sort, at the same 24 bytes as `(usize, RunGlyph)`.
         let mut glyphs: Vec<(u32, u32, RunGlyph)> = Vec::with_capacity(starts.len());
         for line in layout.lines() {
+            // Parley splits one shaped run into several glyph runs where a style changes without
+            // changing the font (a keyboard symbol routed to the font the rest of the text already
+            // uses, an underlined or highlighted span), yet every glyph run's `run()` is the whole
+            // shaped run, and `visual_clusters()` walks all of it from its first cluster. Walking
+            // it afresh for each glyph run gave a later glyph run's glyphs to the shaped run's
+            // first clusters, so one grapheme drew its neighbour's glyph and the last drew none.
+            // The glyph runs of one shaped run are contiguous, so the first one walks all its
+            // clusters (caret stops from its offset), and the glyph owners carry on across the
+            // rest from where the previous glyph run's glyphs left off.
+            let mut walked = None;
             for item in line.items() {
                 let PositionedLayoutItem::GlyphRun(glyph_run) = item else { continue };
                 let mut coords = Vec::new();
@@ -71,19 +81,24 @@ impl RunLayout {
                 let shift_x = super::mono_cells::center_shift_px(glyph_run.style().brush.0, face.size);
                 faces.push(RunFace { face, coords });
                 let face = faces.len() as u16 - 1;
-                // Glyphs belong to the cluster they were shaped in (by count, not by x), so a
-                // zero-advance mark stays with its base.
-                let mut owners = glyph_run.run().visual_clusters().flat_map(|cl| {
-                    std::iter::repeat_n(cl.text_range().start as u32, cl.glyphs().count())
-                });
-                let mut x = glyph_run.offset();
-                for cl in glyph_run.run().visual_clusters() {
-                    let gi = grapheme_of(cl.text_range().start as u32);
-                    if let Some(g) = xs.get_mut(gi) {
-                        *g = g.min(x);
+                let run = glyph_run.run();
+                if walked.as_ref().map(|(index, _)| *index) != Some(run.index()) {
+                    let mut x = glyph_run.offset();
+                    for cl in run.visual_clusters() {
+                        let gi = grapheme_of(cl.text_range().start as u32);
+                        if let Some(g) = xs.get_mut(gi) {
+                            *g = g.min(x);
+                        }
+                        x += cl.advance();
                     }
-                    x += cl.advance();
+                    // Glyphs belong to the cluster they were shaped in (by count, not by x), so a
+                    // zero-advance mark stays with its base.
+                    let owners = run.visual_clusters().flat_map(|cl| {
+                        std::iter::repeat_n(cl.text_range().start as u32, cl.glyphs().count())
+                    });
+                    walked = Some((run.index(), owners));
                 }
+                let Some((_, owners)) = walked.as_mut() else { unreachable!() };
                 let mut rel = glyph_run.offset();
                 for g in glyph_run.glyphs() {
                     let byte = owners.next().unwrap_or(0);
@@ -139,3 +154,7 @@ impl TextSystem {
         r
     }
 }
+
+#[cfg(test)]
+#[path = "run_tests.rs"]
+mod tests;
