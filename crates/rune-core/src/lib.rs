@@ -90,6 +90,15 @@ pub type HashMap<K, V> = rustc_hash::FxHashMap<K, V>;
 /// Fast non-cryptographic hash set (`FxHashSet`) for runtime node ids and paths.
 pub type HashSet<T> = rustc_hash::FxHashSet<T>;
 
+/// Which edge content sits against, or its middle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Align {
+    #[default]
+    Start,
+    Center,
+    End,
+}
+
 /// How a scope combines its contents. The completed scope still uses source-over on its parent
 /// unless that parent also requests additive composition.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

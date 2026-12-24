@@ -1,13 +1,7 @@
 //! Alignment and aspect-preserving placement for surfaces and pixel buffers: which edge a spare
 //! or cropped side is shared from, and whether the frame is scaled at all.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Align {
-    #[default]
-    Start,
-    Center,
-    End,
-}
+pub use rune_core::Align;
 
 /// How an image or surface fits inside its element rectangle (`El::pixels_fit`,
 /// `El::native_surface`, `El::video`, `El::web_image_fit`): preserving its aspect ratio
