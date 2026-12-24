@@ -81,6 +81,18 @@ fn spans_are_mono_with_a_pill_only_inside_prose() {
     assert!(whole.spans(font, Some(bg))[0].bg.is_none());
 }
 
+/// Unmatched brackets come off a word one by one; matched ones stay.
+#[test]
+fn brackets_around_a_word_are_trimmed_to_the_ones_it_closes() {
+    let code = |s: &str| split(s).1.ranges.into_iter().map(|r| s[r].to_owned()).collect::<Vec<_>>();
+    assert_eq!(code("see (([host.ts for it"), ["host.ts"]);
+    assert_eq!(code("see fetch())]) for it"), ["fetch()"]);
+    let long = format!("see host.ts{} for it", ")".repeat(200_000));
+    let start = rune::time::now();
+    assert_eq!(code(&long), ["host.ts"]);
+    assert!(start.elapsed().as_secs() < 2, "linear in the brackets: {:?}", start.elapsed());
+}
+
 #[test]
 fn non_ascii_whitespace_keeps_valid_utf8_span_offsets() {
     let (text, code) = split("Billing\u{202f}API.ts");

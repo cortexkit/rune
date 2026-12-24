@@ -138,13 +138,14 @@ fn code_words(s: &str) -> Vec<Range<usize>> {
 fn trim_word(w: &str) -> &str {
     let mut w = w.trim_matches(|c| matches!(c, '"' | '\'' | ',' | ';' | '?' | '!'));
     w = w.trim_end_matches(['.', ':']);
-    let opens = |w: &str| w.matches(['(', '[', '{']).count();
-    let closes = |w: &str| w.matches([')', ']', '}']).count();
-    while w.starts_with(['(', '[']) && opens(w) > closes(w) {
-        w = &w[1..];
+    // Counted once and kept up, so a long run of brackets stays linear.
+    let mut opens = w.matches(['(', '[', '{']).count();
+    let mut closes = w.matches([')', ']', '}']).count();
+    while w.starts_with(['(', '[']) && opens > closes {
+        (w, opens) = (&w[1..], opens - 1);
     }
-    while w.ends_with([')', ']']) && closes(w) > opens(w) {
-        w = &w[..w.len() - 1];
+    while w.ends_with([')', ']']) && closes > opens {
+        (w, closes) = (&w[..w.len() - 1], closes - 1);
     }
     w.trim_end_matches([',', '.', ':'])
 }
