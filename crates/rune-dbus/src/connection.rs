@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use rune_core::time::now;
+use rune_core::time::{Instant, now};
 
 use crate::address::Address;
 use crate::auth;
@@ -183,7 +183,17 @@ impl Connection {
 
     fn connect_addr(addr: &Address, timeout: Duration) -> Result<Self> {
         let deadline = now().checked_add(timeout);
-        let stream = addr.connect_until(deadline)?;
+        Self::authenticate_bus(addr.connect_until(deadline)?, deadline, timeout)
+    }
+
+    /// Authenticates a connected session-bus socket and registers with the bus.
+    /// A caller may supply a socket connected by another process.
+    pub fn from_connected_stream(stream: UnixStream, timeout: Duration) -> Result<Self> {
+        stream.set_nonblocking(true)?;
+        Self::authenticate_bus(stream, now().checked_add(timeout), timeout)
+    }
+
+    fn authenticate_bus(stream: UnixStream, deadline: Option<Instant>, timeout: Duration) -> Result<Self> {
         let auth_res = auth::authenticate(stream.as_fd(), sys::geteuid(), deadline)?;
         let conn = Self::from_parts(stream, None, auth_res.unix_fd)?;
         let rem = deadline.map_or(timeout, |dl| dl.saturating_duration_since(now()));

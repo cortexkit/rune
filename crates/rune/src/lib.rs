@@ -718,6 +718,8 @@ pub use pay::{
 pub use pixels::Pixels;
 #[cfg(feature = "full-runtime")]
 pub use platform::accent::{SystemAccent, system_accent};
+#[cfg(all(target_os = "linux", feature = "dbus", feature = "full-runtime"))]
+pub use platform::portal::set_portal_bus;
 #[cfg(feature = "full-runtime")]
 #[cfg(target_os = "android")]
 pub use platform::android;

@@ -600,14 +600,14 @@ fn matches_legacy_file(
         use std::collections::HashMap;
         use std::time::Duration;
 
-        use rune_dbus::{Connection, Error, Value};
+        use rune_dbus::{Error, Value};
 
         use crate::platform::portal::{self, RequestError, RequestTimeouts};
 
         const INTERFACE: &str = "org.freedesktop.portal.Background";
         const RPC_TIMEOUT: Duration = Duration::from_secs(15);
 
-        let conn = match Connection::session_timeout(RPC_TIMEOUT) {
+        let conn = match portal::session(RPC_TIMEOUT) {
             Ok(conn) => conn,
             Err(Error::TimedOut) => {
                 return Err(LoginItemError::Failed("session bus timed out".into()));

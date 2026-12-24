@@ -167,7 +167,7 @@ mod imp {
 
     fn ensure_session_conn(session_conn: &mut Option<Connection>) -> Option<&Connection> {
         if session_conn.is_none() {
-            let conn = Connection::session_timeout(RPC_TIMEOUT).ok()?;
+            let conn = portal::session(RPC_TIMEOUT).ok()?;
             portal::register_app_id(&conn);
             *session_conn = Some(conn);
         }

@@ -396,6 +396,36 @@ fn wake_channel_and_call_cancel_fd_wake_poll_immediately() {
 }
 
 #[test]
+fn connected_socket_authenticates_and_gets_a_bus_name() {
+    struct Hello;
+    impl Interface for Hello {
+        fn name(&self) -> &'static str { "org.freedesktop.DBus" }
+
+        fn call(&self, _: &CallContext<'_>, member: &str, _: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
+            assert_eq!(member, "Hello");
+            Ok(EncodedBody::encode(&(":1.82",))?)
+        }
+    }
+
+    let (client, server) = UnixStream::pair().unwrap();
+    let timeout = Duration::from_secs(3);
+    let worker = thread::spawn(move || {
+        server.set_nonblocking(true).unwrap();
+        let deadline = now() + timeout;
+        let unix_fd = auth::accept_test_auth(server.as_fd(), true, false, deadline).unwrap();
+        let server = Connection::from_test_stream(server, None, unix_fd).unwrap();
+        assert!(server.serve_at("/org/freedesktop/DBus", Hello));
+        let mut sources = [PollSource::read(server.as_fd())];
+        assert!(poll_until(&mut sources, Some(deadline)).unwrap());
+        server.pump_incoming().unwrap();
+    });
+    let conn = Connection::from_connected_stream(client, timeout).unwrap();
+    assert_eq!(conn.unique_name(), Some(":1.82"));
+    assert!(conn.unix_fd_supported());
+    worker.join().unwrap();
+}
+
+#[test]
 fn live_session_bus_hello_names_signals_and_object_server_if_available() {
     let Ok(server_conn) = Connection::session() else {
         return;

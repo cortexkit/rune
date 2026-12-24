@@ -348,7 +348,7 @@ impl PortalPageSetup {
         use std::os::fd::AsFd;
         use std::time::Duration;
 
-        use rune_dbus::{Connection, Value};
+        use rune_dbus::Value;
 
         use super::super::{PortalPageSetup, classify_portal_response, portal_print_settings};
         use crate::platform::portal::{self, RequestError, RequestTimeouts};
@@ -363,7 +363,7 @@ impl PortalPageSetup {
         }
 
         #[doc(hidden)] pub fn try_portal(file: &File, options: &PrintOptions) -> PortalAttempt {
-            let Ok(conn) = Connection::session_timeout(RPC_TIMEOUT) else {
+            let Ok(conn) = portal::session(RPC_TIMEOUT) else {
                 return PortalAttempt::Fallback;
             };
             portal::register_app_id(&conn);

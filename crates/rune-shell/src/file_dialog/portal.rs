@@ -341,7 +341,7 @@ fn run(
         return;
     }
     let token = portal::next_token("file_dialog");
-    let conn = match Connection::session_timeout(RPC_TIMEOUT) {
+    let conn = match portal::session(RPC_TIMEOUT) {
         Ok(conn) => conn,
         Err(Error::TimedOut) => {
             complete_slot(&slot, Err(FileDialogError("file dialog portal timed out".into())));

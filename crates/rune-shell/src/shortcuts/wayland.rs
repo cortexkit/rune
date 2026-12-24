@@ -492,7 +492,7 @@ fn setup_shortcuts(stop: &StopSignal) -> Result<(Connection, SubscriptionId), Sh
         return Err(ShortcutError::NotRunning);
     }
     // No session bus means this desktop cannot supply the portal.
-    let conn = Connection::session_timeout(RPC_TIMEOUT).map_err(|_| ShortcutError::Unsupported)?;
+    let conn = portal::session(RPC_TIMEOUT).map_err(|_| ShortcutError::Unsupported)?;
     stop.attach_conn(&conn);
     if stop.is_stopped() {
         conn.close();

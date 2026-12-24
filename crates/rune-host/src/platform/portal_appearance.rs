@@ -610,7 +610,7 @@ fn encode_hour_cycle(cycle: crate::HourCycle) -> u8 {
     fn setup_portal(app_owns_prefs: bool) -> Option<(Connection, rune_dbus::SubscriptionId)> {
         let deadline = crate::time::now() + RPC_TIMEOUT;
         let rem = || deadline.saturating_duration_since(crate::time::now());
-        let conn = Connection::session_timeout(rem()).ok()?;
+        let conn = portal::session(rem()).ok()?;
         // Subscribe first, so a change between the read and the subscription isn't lost.
         let rule = MatchRule::signal()
             .sender(DEST)

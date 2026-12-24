@@ -102,6 +102,8 @@ static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 #[doc(hidden)] pub mod dbus {
     use std::collections::HashMap;
     use std::os::fd::BorrowedFd;
+    use std::os::unix::net::UnixStream;
+    use std::sync::OnceLock;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::Duration;
 
@@ -120,6 +122,25 @@ static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
     const REGISTRY_TIMEOUT: Duration = Duration::from_secs(5);
     const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
     const MAX_CONCURRENT_JOBS: usize = 32;
+
+    static BUS: OnceLock<fn() -> std::io::Result<UnixStream>> = OnceLock::new();
+
+    /// Supplies a connected session-bus socket for Rune's Linux desktop portals. Call before
+    /// the first window; later registrations are ignored. The callback runs on a worker thread.
+    /// If it fails, Rune does not open a direct connection for that request.
+    ///
+    /// With `PR_SET_DUMPABLE` set to zero, the portal cannot inspect the app's `/proc/<pid>/root`.
+    /// A helper can connect the socket on its behalf and must stay alive while the portal uses it.
+    pub fn set_portal_bus(connect: fn() -> std::io::Result<UnixStream>) {
+        let _ = BUS.set(connect);
+    }
+
+    #[doc(hidden)] pub fn session(timeout: Duration) -> rune_dbus::Result<Connection> {
+        match BUS.get() {
+            Some(connect) => Connection::from_connected_stream(connect()?, timeout),
+            None => Connection::session_timeout(timeout),
+        }
+    }
 
     /// Thread-safe cancellation latch paired with a pollable [`Wakeup`] FD so callers can check
     /// cancellation before issuing an RPC without a syscall and abort an in-flight wait at once.
@@ -476,6 +497,8 @@ static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 }
 
 #[cfg(all(target_os = "linux", feature = "dbus"))]
+pub use dbus::set_portal_bus;
+#[cfg(all(target_os = "linux", feature = "dbus"))]
 #[doc(hidden)] pub use dbus::{
-    CancelToken, RequestError, RequestTimeouts, is_unavailable, register_app_id, request, spawn,
+    CancelToken, RequestError, RequestTimeouts, is_unavailable, register_app_id, request, session, spawn,
 };
