@@ -1,6 +1,7 @@
 //! Pack each layer and pull its nodes toward their neighbours without breaking spacing or streaming floors.
 
 use super::{Graph, Kind, LNode, Spacing};
+use crate::measure::stopped;
 
 pub(super) fn positions(
     g: &Graph,
@@ -45,6 +46,9 @@ pub(super) fn positions(
         Kind::Dummy(..) => 4.0,
     };
     for it in 0..24 {
+        if stopped() {
+            break;
+        }
         let (use_preds, use_succs) = match it % 3 {
             0 => (true, false),
             1 => (false, true),

@@ -101,7 +101,7 @@ pub(crate) fn parse(_header: SourceLine<'_>, body: &[SourceLine<'_>], max_items:
     };
     let mut skipped = Skipped::default();
     // A line that doesn't read is skipped; one past the bounds leaves the whole diagram as source.
-    for line in body {
+    for line in SourceLine::each(body) {
         let (people, events) = (p.s.participants.len(), p.s.events.len());
         if p.line(line.text).is_none() {
             // Whatever the line added before it failed goes too.

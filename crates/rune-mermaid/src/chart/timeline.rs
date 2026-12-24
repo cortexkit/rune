@@ -28,7 +28,7 @@ pub(crate) fn parse(header: &str, body: &[SourceLine<'_>], max_items: usize) -> 
     let mut t = Timeline { title: None, sections: Vec::new(), periods: Vec::new(), down: header.trim() == "TD" || header.trim() == "TB" };
     let mut items = 0;
     let mut skipped = Skipped::default();
-    for &line in body {
+    for line in SourceLine::each(body) {
         let l = line.text;
         if let Some(rest) = word(l, "title") {
             t.title = Some(clean(rest)).filter(|s| !s.is_empty());

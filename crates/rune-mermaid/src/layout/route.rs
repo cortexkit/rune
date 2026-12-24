@@ -18,6 +18,7 @@ use super::grid::{Grid, overlaps};
 use super::layered::Placed;
 use curve::{Obstacle, along, anchor_slopes, curve_clear, curve_with_slopes, seg_dist};
 use crate::canvas::contains_polygon as inside;
+use crate::measure::stopped;
 
 /// Clearance between an edge and nodes it passes.
 const NODE_GAP: f32 = 5.0;
@@ -193,6 +194,9 @@ impl<'a> Ctx<'a> {
         for pass in 0..2 {
             let mut ends: Vec<FanEnd> = Vec::with_capacity(count * 2);
             for (i, slot) in cached.iter_mut().enumerate() {
+                if stopped() {
+                    return self;
+                }
                 let (from, to) = self.ends[i];
                 if from == to || self.placed.paths.get(i).is_none_or(|p| p.len() < 2) {
                     continue;

@@ -39,7 +39,7 @@ pub(crate) fn parse(body: &[SourceLine<'_>], max_items: usize) -> Result<Mindmap
     let mut nodes: Vec<Node> = Vec::new();
     let mut stack: Vec<(usize, usize)> = Vec::new();
     let mut skipped = Skipped::default();
-    for line in body {
+    for line in SourceLine::each(body) {
         let l = line.text.trim();
         if l.starts_with("::icon(") || l.starts_with(":::") || l.starts_with("accTitle") || l.starts_with("accDescr") {
             continue;

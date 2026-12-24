@@ -1,6 +1,6 @@
 //! How big a diagram's texts are and where they break: the one thing layout asks of a text engine.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -23,6 +23,14 @@ pub trait Measure {
         spans: &[(Range<usize>, TextStyle)],
         max_width: Option<f32>,
     ) -> Lines;
+
+    /// Whether to go on. Asked again and again while a source is read, laid out and written, never
+    /// more than a few milliseconds of the crate's own work apart, so a caller can keep to a time
+    /// limit by its own clock. After a `false` it isn't asked again, no more text is measured, and
+    /// the diagram ends in [`crate::MermaidError::Stopped`].
+    fn go_on(&self) -> bool {
+        true
+    }
 }
 
 /// A text broken into lines by [`Measure`].
@@ -79,23 +87,44 @@ fn engine_size(
 thread_local! {
     // The caller's measure for the one synchronous build running, restored on `Drop` by `with`.
     static CALLER: RefCell<Option<Rc<dyn Measure>>> = const { RefCell::new(None) };
+    // Whether that caller has said to stop.
+    static STOPPED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Runs `f`, a build, with its texts measured by `measure`.
 pub(crate) fn with<R>(measure: Rc<dyn Measure>, f: impl FnOnce() -> R) -> R {
-    struct Restore(Option<Rc<dyn Measure>>);
+    struct Restore(Option<Rc<dyn Measure>>, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             CALLER.set(self.0.take());
+            STOPPED.set(self.1);
         }
     }
-    let _restore = Restore(CALLER.replace(Some(measure)));
+    let _restore = Restore(CALLER.replace(Some(measure)), STOPPED.replace(false));
     f()
+}
+
+/// Asks the caller whether to go on ([`Measure::go_on`]); once it has said no, `true` for the rest
+/// of the build, whose steps then end early with whatever they have: its result is dropped.
+pub(crate) fn stopped() -> bool {
+    if !STOPPED.get() && caller().is_some_and(|m| !m.go_on()) {
+        STOPPED.set(true);
+    }
+    STOPPED.get()
 }
 
 fn caller() -> Option<Rc<dyn Measure>> {
     // Cloned out, so a measure that draws a diagram itself doesn't find the cell borrowed.
     CALLER.with_borrow(Clone::clone)
+}
+
+/// `items` until the build is [`stopped`], asked every 256 of them: more than a source of an
+/// ordinary length has, so a small diagram's parse asks nothing.
+pub(crate) fn until_stopped<T>(items: impl Iterator<Item = T>) -> impl Iterator<Item = T> {
+    items
+        .enumerate()
+        .take_while(|(i, _)| i % 256 != 255 || !stopped())
+        .map(|(_, item)| item)
 }
 
 /// [`Measure::measure`] by the measure [`with`] set, or else Rune's text engine.
@@ -105,6 +134,9 @@ pub(crate) fn lines(
     spans: &[(Range<usize>, TextStyle)],
     max_width: Option<f32>,
 ) -> Lines {
+    if stopped() {
+        return Lines::default();
+    }
     match caller() {
         Some(m) => m.measure(text, style, spans, max_width),
         #[cfg(feature = "text-engine")]

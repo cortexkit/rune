@@ -1,3 +1,5 @@
+use crate::measure::until_stopped;
+
 /// Strips one pair of surrounding `"…"` quotes (unescaping `\"`), then runs [`clean`].
 pub(crate) fn clean_quoted(s: &str) -> String {
     let t = s.trim();
@@ -77,7 +79,7 @@ pub(crate) fn word<'a>(l: &'a str, w: &str) -> Option<&'a str> {
 }
 
 /// A line split at `;` outside quotes and brackets (and never at an HTML entity's `;`).
-pub(crate) fn statements(line: &str) -> Vec<&str> {
+pub(crate) fn statements(line: &str) -> impl Iterator<Item = &str> {
     let mut out = Vec::new();
     let (mut start, mut quoted, mut escaped, mut brackets) = (0usize, false, false, 0usize);
     for (i, c) in line.char_indices() {
@@ -105,7 +107,7 @@ pub(crate) fn statements(line: &str) -> Vec<&str> {
         }
     }
     out.push(&line[start..]);
-    out.into_iter().map(str::trim).filter(|s| !s.is_empty() && !s.starts_with("%%")).collect()
+    until_stopped(out.into_iter()).map(str::trim).filter(|s| !s.is_empty() && !s.starts_with("%%"))
 }
 
 /// A byte cursor over one statement.

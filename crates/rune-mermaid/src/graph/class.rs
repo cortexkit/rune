@@ -69,7 +69,7 @@ pub(crate) fn parse(header: SourceLine<'_>, body: &[SourceLine<'_>], max_items: 
         limit: None,
     };
     let mut reader = Reader::default();
-    for line in std::iter::once(header).chain(body.iter().copied()) {
+    for line in std::iter::once(header).chain(SourceLine::each(body)) {
         for stmt in statements(line.text) {
             reader.read(&mut p, line.line, stmt)?;
         }

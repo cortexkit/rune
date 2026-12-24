@@ -23,7 +23,7 @@ pub(crate) fn parse(body: &[SourceLine<'_>], max_items: usize) -> Result<Sankey,
     let mut s = Sankey::default();
     let mut ids: HashMap<String, usize> = HashMap::new();
     let mut skipped = Skipped::default();
-    for &line in body {
+    for line in SourceLine::each(body) {
         let l = line.text;
         let f = fields(l);
         let [a, b, v] = f.as_slice() else {

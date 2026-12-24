@@ -54,7 +54,7 @@ pub(crate) fn parse(body: &[SourceLine<'_>], max_items: usize) -> Result<Quadran
     let mut pending: Vec<(String, [f32; 2], Look, Option<String>)> = Vec::new();
     let mut any = false;
     let mut skipped = Skipped::default();
-    for &line in body {
+    for line in SourceLine::each(body) {
         let l = line.text;
         let axis = |rest: &str| {
             let (a, b) = rest.split_once("-->").unwrap_or((rest, ""));

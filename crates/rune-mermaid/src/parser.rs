@@ -1,4 +1,5 @@
 use crate::error::SourceLine;
+use crate::measure::until_stopped;
 use crate::{MAX_ITEMS, MAX_ITEMS_CEILING, MermaidError, chart, clean_quoted, graph, sequence};
 
 pub(crate) enum Diagram {
@@ -110,7 +111,7 @@ fn parse_inner(src: &str, max_items: usize) -> Result<Parsed, MermaidError> {
     };
     let (kind, rest) = header_line.text.split_once(|c: char| c.is_whitespace() || c == ';').unwrap_or((header_line.text, ""));
     let header = SourceLine { line: header_line.line, indent: 0, text: rest };
-    let body: Vec<SourceLine<'_>> = lines.collect();
+    let body: Vec<SourceLine<'_>> = until_stopped(lines).collect();
     let res = match kind {
         "graph" | "flowchart" => graph::flowchart::parse(header, &body, max_items).map(|f| (f.title.clone(), Diagram::Flowchart(f))),
         "sequenceDiagram" => sequence::parse(header, &body, max_items).map(|s| (s.title.clone(), Diagram::Sequence(s))),

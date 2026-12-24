@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::measure::until_stopped;
+
 /// Why a Mermaid diagram source could not be parsed or laid out.
 ///
 /// `rune-mermaid` is intentionally lenient: a diagram that draws at least one valid item still
@@ -51,6 +53,8 @@ pub enum MermaidError {
         /// The first unrecognized statement encountered, if any.
         statement: Option<String>,
     },
+    /// The caller's [`crate::Measure::go_on`] said to stop.
+    Stopped,
     /// An unexpected internal panic occurred while laying out the diagram.
     InternalError,
 }
@@ -86,6 +90,7 @@ impl fmt::Display for MermaidError {
             Self::NoItems { diagram, .. } => {
                 write!(f, "{diagram} diagram has no valid items")
             }
+            Self::Stopped => write!(f, "layout stopped by the caller"),
             Self::InternalError => write!(f, "internal layout error"),
         }
     }
@@ -100,6 +105,13 @@ pub(crate) struct SourceLine<'a> {
     pub line: usize,
     pub indent: usize,
     pub text: &'a str,
+}
+
+impl<'a> SourceLine<'a> {
+    /// The lines of `body` one by one, as long as the caller goes on ([`until_stopped`]).
+    pub(crate) fn each(body: &[SourceLine<'a>]) -> impl Iterator<Item = SourceLine<'a>> {
+        until_stopped(body.iter().copied())
+    }
 }
 
 /// Internal failure returned by an individual diagram parser before attaching the header keyword.

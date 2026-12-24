@@ -11,6 +11,7 @@ use rune::{Align, Color, LineCap, TextStyle};
 
 use super::{CARD_PAD, Label, Op, Scene, TITLE_GAP, measure, title_font};
 use crate::DiagramStyle;
+use crate::measure::stopped;
 
 /// Serializes `scene` styled by `paint` into a self-contained static SVG document.
 ///
@@ -95,10 +96,16 @@ pub(crate) fn render(scene: &Scene, paint: &DiagramStyle, framed: bool) -> Strin
     out.push_str(">\n");
 
     let [ox, oy] = scene.ops_offset;
-    for op in &scene.ops {
+    for (i, op) in scene.ops.iter().enumerate() {
+        if i % 64 == 0 && stopped() {
+            break;
+        }
         emit_op(&mut out, op, ox, oy);
     }
-    for l in &scene.labels {
+    for (i, l) in scene.labels.iter().enumerate() {
+        if i % 64 == 0 && stopped() {
+            break;
+        }
         emit_label(&mut out, "    ", l);
     }
 
@@ -195,7 +202,10 @@ fn emit_label(out: &mut String, indent: &str, l: &Label) {
     out.push('"');
     push_text_attrs(out, l.color, l.font, &family, anchor);
     out.push('>');
-    for (range, baseline) in lines.iter().cloned() {
+    for (i, (range, baseline)) in lines.iter().cloned().enumerate() {
+        if i % 64 == 0 && stopped() {
+            break;
+        }
         let text = l.text.get(range.clone()).unwrap_or("");
         if text.is_empty() {
             continue;

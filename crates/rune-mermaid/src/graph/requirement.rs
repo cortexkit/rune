@@ -47,7 +47,7 @@ pub(crate) fn parse(body: &[SourceLine<'_>], max_items: usize) -> Result<Require
     let mut styles = StyleSheet::default();
     let mut open: Option<usize> = None;
     let mut skipped = Skipped::default();
-    for &line in body {
+    for line in SourceLine::each(body) {
         let l = line.text;
         if let Some(i) = open {
             let (l, closes) = l.strip_suffix('}').map_or((l, false), |r| (r.trim(), true));

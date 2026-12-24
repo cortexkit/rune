@@ -64,7 +64,7 @@ pub(crate) fn parse(header: SourceLine<'_>, body: &[SourceLine<'_>], max_items: 
     let mut skipped = Skipped::default();
     let head = SourceLine { line: header.line, indent: 0, text: rest };
     // A statement that doesn't read is skipped; one past the bounds leaves the whole diagram as source.
-    for line in std::iter::once(head).chain(body.iter().copied()) {
+    for line in std::iter::once(head).chain(SourceLine::each(body)) {
         for stmt in statements(line.text) {
             if p.statement(stmt).is_none() {
                 if let Some(fail) = p.limit {

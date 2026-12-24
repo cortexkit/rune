@@ -425,7 +425,10 @@ pub fn try_render_svg_bare_with(src: &str, style: &DiagramStyle, measure: Rc<dyn
 }
 
 fn svg_with(src: &str, style: &DiagramStyle, measure: Rc<dyn Measure>, framed: bool) -> Result<String, MermaidError> {
-    let draw = || try_scene(src, style, None).map(|scene| canvas::svg::render(&scene, style, framed));
+    let draw = || {
+        let svg = try_scene(src, style, None).map(|scene| canvas::svg::render(&scene, style, framed));
+        if measure::stopped() { Err(MermaidError::Stopped) } else { svg }
+    };
     // A bug in layout, or in the caller's `measure`, costs the diagram, not the app.
     measure::with(measure, || std::panic::catch_unwind(std::panic::AssertUnwindSafe(draw))).unwrap_or(Err(MermaidError::InternalError))
 }

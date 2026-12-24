@@ -80,7 +80,7 @@ pub(crate) fn parse(header: &str, body: &[SourceLine<'_>], max_items: usize) -> 
     let mut rels: Vec<Rel> = Vec::new();
     let mut stack: Vec<usize> = Vec::new();
     let mut skipped = Skipped::default();
-    for &line in body {
+    for line in SourceLine::each(body) {
         let l = line.text;
         if l.starts_with('}') {
             if stack.pop().is_none() {

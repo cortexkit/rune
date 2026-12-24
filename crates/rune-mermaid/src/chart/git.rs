@@ -60,7 +60,7 @@ pub(crate) fn parse(header: &str, body: &[SourceLine<'_>], max_items: usize) -> 
     let mut heads: Vec<Option<usize>> = vec![None];
     let mut cur = 0;
     let mut skipped = Skipped::default();
-    for &line in body {
+    for line in SourceLine::each(body) {
         for stmt in statements(line.text) {
             let (cmd, rest) = stmt.split_once(char::is_whitespace).unwrap_or((stmt, ""));
             let rest = rest.trim();

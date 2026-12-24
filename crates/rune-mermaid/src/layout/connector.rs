@@ -8,6 +8,7 @@ use super::grid::{Grid, around, overlaps};
 use super::route::{Ctx, Route};
 use crate::canvas::parts::{Kind, Part};
 use crate::canvas::{Canvas, Measured, arrowhead, diamond_head, ellipse, lerp, over_color, rounded_rect, smooth, unit};
+use crate::measure::stopped;
 use crate::{DiagramStyle, adapt_stroke};
 
 /// An arrowhead's length past its line's width, about Mermaid's 8 px marker.
@@ -67,7 +68,7 @@ pub(crate) fn edges(c: &mut Canvas, ctx: &Ctx, edges: &[Edge], labels: &[Option<
     let routes: Vec<Option<(Route, Option<[f32; 4]>)>> = (0..edges.len())
         .map(|i| {
             let e = &edges[i];
-            (ctx.placed.paths[i].len() > 1).then(|| {
+            (ctx.placed.paths[i].len() > 1 && !stopped()).then(|| {
                 let r = ctx.route(i, flip, [inset(e.start), inset(e.end)]);
                 let gap = labels[i].as_ref().zip(r.label).map(|(m, at)| {
                     let s = label_box(m);
@@ -84,6 +85,9 @@ pub(crate) fn edges(c: &mut Canvas, ctx: &Ctx, edges: &[Edge], labels: &[Option<
         .collect();
     let gap_grid = Grid::new_mapped(&all_gaps, |g| g.1);
     for (i, e) in edges.iter().enumerate() {
+        if stopped() {
+            break;
+        }
         c.part(Some(Part::Index(Kind::Edge, i)));
         let start = c.ops.len();
         let (color, _) = pen(e, paint);

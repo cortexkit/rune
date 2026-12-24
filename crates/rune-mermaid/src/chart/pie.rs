@@ -18,7 +18,7 @@ pub(crate) struct Pie {
 pub(crate) fn parse(header: SourceLine<'_>, body: &[SourceLine<'_>], max_items: usize) -> Result<Pie, ParseFail> {
     let mut p = Pie { title: None, show_data: false, slices: Vec::new() };
     let mut skipped = Skipped::default();
-    for line in std::iter::once(header).chain(body.iter().copied()) {
+    for line in std::iter::once(header).chain(SourceLine::each(body)) {
         for stmt in statements(line.text) {
             let mut s = stmt;
             if let Some(rest) = s.strip_prefix("showData") {

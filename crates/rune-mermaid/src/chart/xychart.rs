@@ -39,7 +39,7 @@ pub(crate) fn parse(header: &str, body: &[SourceLine<'_>], max_items: usize) -> 
     let mut x = XyChart { horizontal: header.trim() == "horizontal", ..XyChart::default() };
     let mut items = 0;
     let mut skipped = Skipped::default();
-    for &line in body {
+    for line in SourceLine::each(body) {
         let l = line.text;
         if let Some(rest) = word(l, "title") {
             x.title = Some(clean_quoted(rest)).filter(|t| !t.is_empty());

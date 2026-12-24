@@ -31,7 +31,7 @@ pub(crate) fn parse(body: &[SourceLine<'_>], max_items: usize) -> Result<Journey
     let mut skipped = Skipped::default();
     let mut listed = 0;
     let mut ids: HashMap<String, usize> = HashMap::new();
-    for &line in body {
+    for line in SourceLine::each(body) {
         let l = line.text;
         if let Some(rest) = word(l, "title") {
             j.title = Some(clean(rest)).filter(|s| !s.is_empty());

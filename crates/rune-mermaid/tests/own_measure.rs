@@ -1,10 +1,10 @@
 //! Diagrams laid out and written as SVG with a caller's own [`Measure`], as an app without the
 //! text engine does: `cargo test -p rune-mermaid --no-default-features --test own_measure`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rune_core::time::now;
 use rune_mermaid::{
@@ -233,17 +233,129 @@ fn a_measure_that_panics_costs_the_diagram_alone() {
     assert!(try_render_svg_with(STATE, &style, Rc::new(Fixed(7.0))).is_ok());
 }
 
-/// How long `src` takes to lay out and write.
-fn timed(src: &str) -> Duration {
+/// Says to stop after `left` questions.
+struct Counted {
+    left: Cell<usize>,
+    asked: Cell<usize>,
+    measured_after: Cell<bool>,
+}
+
+impl Counted {
+    fn new(left: usize) -> Rc<Self> {
+        Rc::new(Counted {
+            left: Cell::new(left),
+            asked: Cell::new(0),
+            measured_after: Cell::new(false),
+        })
+    }
+}
+
+impl Measure for Counted {
+    fn measure(
+        &self,
+        text: &str,
+        style: TextStyle,
+        spans: &[(Range<usize>, TextStyle)],
+        max_width: Option<f32>,
+    ) -> Lines {
+        self.measured_after
+            .set(self.measured_after.get() || self.asked.get() > self.left.get());
+        Fixed(7.0).measure(text, style, spans, max_width)
+    }
+
+    fn go_on(&self) -> bool {
+        self.asked.set(self.asked.get() + 1);
+        self.asked.get() <= self.left.get()
+    }
+}
+
+/// One of each kind of diagram, with every step of its layout in play.
+const KINDS: [&str; 17] = [
+    "flowchart LR\n  A[Start] -->|yes| B{Paid?}\n  A --> C\n  C -->|a label that is long enough to wrap| B\n  subgraph S[Store]\n    B --> D[(Stock)]\n  end\n  A --> D",
+    "sequenceDiagram\n  participant A as Alice\n  loop daily\n    A->>+Bob: Hello\n    Note over Bob: Thinking\n    Bob-->>-A: Goodbye\n  end",
+    "stateDiagram-v2\n  [*] --> Idle\n  Idle --> Active : start\n  state Active {\n    a --> b\n    --\n    c --> d\n  }\n  note right of Idle : waits",
+    "classDiagram\n  class A {\n    +int x\n    +run() void\n  }\n  A <|-- B : extends\n  A --> C",
+    "erDiagram\n  A ||--o{ B : has\n  A {\n    string id PK \"the key\"\n  }",
+    "gantt\n  dateFormat YYYY-MM-DD\n  excludes weekends\n  section One\n  a :a1, 2024-01-01, 3d\n  b :after a1, 5d",
+    "pie title Pets\n  \"Cats\" : 60\n  \"Dogs\" : 40",
+    "mindmap\n  root\n    one\n      deep\n    two",
+    "timeline\n  section Early\n  2020 : a thing : another\n  2021 : more",
+    "journey\n  section Go\n  Walk: 3: me, you\n  Run: 5: me",
+    "gitGraph\n  commit id: \"one\"\n  branch dev\n  commit tag: \"v1\"\n  checkout main\n  merge dev",
+    "quadrantChart\n  x-axis low --> high\n  quadrant-1 Good\n  a: [0.3, 0.6]",
+    "xychart-beta\n  x-axis [a, b, c]\n  y-axis \"n\" 0 --> 10\n  bar [1, 5, 9]\n  line [2, 4, 8]",
+    "sankey-beta\na,b,3\nb,c,2\na,c,1",
+    "block-beta\n  columns 2\n  A B\n  block\n    C\n  end\n  A -- \"x\" --> B",
+    "requirementDiagram\n  requirement r {\n    id: 1\n    text: fast\n  }\n  element e {\n    type: test\n  }\n  e - satisfies -> r",
+    "C4Context\n  Person(a, \"Alice\", \"A user\")\n  Boundary(b, \"Bank\") {\n    System(s, \"Core\")\n  }\n  Rel(a, s, \"uses\", \"https\")",
+];
+
+#[test]
+fn a_no_stops_every_kind_of_diagram_wherever_it_comes() {
+    let style = DiagramStyle::neutral(false);
+    for src in KINDS {
+        let all = Counted::new(usize::MAX);
+        assert!(
+            try_render_svg_with(src, &style, all.clone()).is_ok(),
+            "{src}"
+        );
+        let questions = all.asked.get();
+        assert!(questions > 5, "{questions} questions for {src}");
+        for n in 0..questions {
+            let measure = Counted::new(n);
+            assert_eq!(
+                try_render_svg_with(src, &style, measure.clone()),
+                Err(MermaidError::Stopped),
+                "no after {n} for {src}"
+            );
+            assert_eq!(
+                measure.asked.get(),
+                n + 1,
+                "asked again after a no, for {src}"
+            );
+            assert!(
+                !measure.measured_after.get(),
+                "measured after a no, for {src}"
+            );
+        }
+        // The next build starts afresh.
+        assert!(try_render_svg_with(src, &style, Counted::new(usize::MAX)).is_ok());
+    }
+}
+
+/// How long `src` takes to lay out and write, and the longest its [`Measure`] waited for a question.
+fn timed(src: &str) -> (Duration, Duration) {
+    struct Clock(Cell<Instant>, Cell<Duration>);
+    impl Measure for Clock {
+        fn measure(
+            &self,
+            text: &str,
+            style: TextStyle,
+            spans: &[(Range<usize>, TextStyle)],
+            max_width: Option<f32>,
+        ) -> Lines {
+            let lines = Fixed(7.0).measure(text, style, spans, max_width);
+            self.0.set(now());
+            lines
+        }
+
+        fn go_on(&self) -> bool {
+            self.1
+                .set(self.1.get().max(self.0.replace(now()).elapsed()));
+            true
+        }
+    }
     let start = now();
-    svg(src, Fixed(7.0));
-    start.elapsed()
+    let clock = Rc::new(Clock(Cell::new(start), Cell::default()));
+    try_render_svg_with(src, &DiagramStyle::neutral(false), clock.clone()).expect("draws");
+    clock.go_on();
+    (start.elapsed(), clock.1.get())
 }
 
 /// Sources where comparing each thing with every other takes seconds. The bounds are ten times and
 /// more what these take now, for a slow or busy machine.
 #[test]
-fn hostile_sources_draw_quickly() {
+fn hostile_sources_draw_quickly_and_keep_asking() {
     let edges = |link: fn(usize) -> String| (0..390).map(link).collect::<String>();
     let labels: String = (0..18)
         .flat_map(|a| (0..18).map(move |b| format!("a{a} -->|{a}.{b}| b{b}\n")))
@@ -288,7 +400,11 @@ fn hostile_sources_draw_quickly() {
             format!("mindmap\nroot\n  A{}", ")".repeat(16_000)),
         ),
     ] {
-        let total = timed(&src);
+        let (total, wait) = timed(&src);
         assert!(total < Duration::from_secs(1), "{what}: {total:?}");
+        assert!(
+            wait < Duration::from_millis(200),
+            "{what}: {wait:?} without a question"
+        );
     }
 }

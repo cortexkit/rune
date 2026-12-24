@@ -80,7 +80,7 @@ pub(crate) fn parse(body: &[SourceLine<'_>], max_items: usize) -> Result<BlockDi
         limit: None,
     };
     let mut skipped = Skipped::default();
-    for &line in body {
+    for line in SourceLine::each(body) {
         for s in statements(line.text) {
             if p.statement(s).is_none() {
                 if let Some(fail) = p.limit {

@@ -16,6 +16,7 @@ use along::isotonic_above;
 use ranking::Ranked;
 use super::order::{order_layers, positions};
 use super::steady::{self, Memo};
+use crate::measure::stopped;
 
 /// The most ranks one edge asks to span (`minlen`); longer links draw this long.
 pub const MAX_MINLEN: usize = 8;
@@ -119,6 +120,9 @@ fn place(g: &Graph, sp: &Spacing, held: Option<&Memo>) -> Option<(Placed, Memo)>
     // 4. Order within layers: DFS for a start, then barycentre sweeps; keep the fewest crossings.
     let node_chains: Vec<&[usize]> = nodes.iter().map(|v| cluster_chain(&chains, v.cluster)).collect();
     let parents: Vec<Option<usize>> = g.clusters.iter().map(|c| c.parent).collect();
+    if stopped() {
+        return None;
+    }
     let layers = order_layers(&nodes, n, ranks, &node_chains, &parents, held);
 
     // Streaming nodes keep their previous position as a floor during both placement and collision resolution.
@@ -292,6 +296,9 @@ fn place(g: &Graph, sp: &Spacing, held: Option<&Memo>) -> Option<(Placed, Memo)>
             nodes_by_parent[bucket(g.node_cluster[v])].push(v);
         }
         for _ in 0..12 {
+            if stopped() {
+                return None;
+            }
             let boxes = boxes_of(&x);
             let mut clusters_by_parent: Vec<Vec<(usize, [f32; 4])>> = vec![Vec::new(); g.clusters.len() + 1];
             for c in 0..g.clusters.len() {

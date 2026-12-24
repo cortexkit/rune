@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use super::layered::LNode;
 use super::steady::Memo;
+use crate::measure::stopped;
 
 /// Orders `nodes` within their `ranks` layers, keeping subgraphs contiguous and minimising edge
 /// crossings, then holds previously placed nodes to their prior order when streaming (`held`).
@@ -49,7 +50,7 @@ pub(super) fn order_layers(
     let (mut edges, mut bit) = (Vec::new(), Vec::new());
     let mut best_x = crossings_with(&layers, nodes, &mut pos, &mut edges, &mut bit);
     for it in 0..16 {
-        if best_x == 0 {
+        if best_x == 0 || stopped() {
             break;
         }
         let down = it % 2 == 0;
@@ -200,6 +201,9 @@ fn align_clusters(layers: &mut [Vec<usize>], chains: &[&[usize]], parents: &[Opt
             }
         }
         for (idx, &a) in seen_layer.iter().enumerate() {
+            if idx % 16 == 0 && stopped() {
+                break;
+            }
             let pa = parents[a];
             for &b in &seen_layer[idx + 1..] {
                 if parents[b] == pa {

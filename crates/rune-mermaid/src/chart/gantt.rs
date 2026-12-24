@@ -9,6 +9,7 @@ use super::date::{self, DAY, Span, Step};
 use super::{axis_x, bold, ink, small, soft, strong};
 use crate::canvas::{Canvas, Measured, Scene, measure, measure_wrap, over_color, room, rounded_rect};
 use crate::error::{ParseFail, Skipped, SourceLine};
+use crate::measure::stopped;
 use crate::{DiagramStyle, clean, clean_quoted, oklab_mix, statements};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -85,7 +86,7 @@ pub(crate) fn parse(header: SourceLine<'_>, body: &[SourceLine<'_>], max_items: 
     let (mut raws, mut inclusive, mut weekend_friday, mut weekends) = (Vec::new(), false, false, false);
     // `dateFormat` applies to every task, wherever it is set, so tasks are read after it.
     let mut lines: Vec<(usize, &str)> = Vec::new();
-    for line in std::iter::once(header).chain(body.iter().copied()) {
+    for line in std::iter::once(header).chain(SourceLine::each(body)) {
         for stmt in statements(line.text) {
             let (word, rest) = stmt.split_once(char::is_whitespace).map_or((stmt, ""), |(w, r)| (w, r.trim()));
             match word {
@@ -210,6 +211,9 @@ fn resolve(raws: &[Raw], excludes: &Excludes) -> Vec<Task> {
         for (i, r) in raws.iter().enumerate() {
             if times[i].is_some() {
                 continue;
+            }
+            if stopped() {
+                return Vec::new();
             }
             let linked = |names: &[String], pick: fn(&(f64, f64)) -> f64, best: fn(f64, f64) -> f64| -> Option<f64> {
                 let mut acc: Option<f64> = None;

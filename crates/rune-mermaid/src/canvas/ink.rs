@@ -14,6 +14,7 @@ use rune::Color;
 use super::Op;
 use super::hover::Trace;
 use crate::layout::grid::Grid;
+use crate::measure::stopped;
 
 /// `ops` with their ink made opaque over `surface`: every stroke, and every fill in a stroke's
 /// colour (arrowheads and other filled heads). The hover `traces` draw over `ops`; their ink is
@@ -42,6 +43,9 @@ pub(crate) fn flatten(ops: &mut [Op], traces: &mut [Trace], surface: Color) {
     let backdrop = Backdrop::new(areas, surface);
     let n = ops.len();
     for (i, op) in ops.iter_mut().enumerate() {
+        if i % 16 == 0 && stopped() {
+            return;
+        }
         backdrop.flatten(op, i, &inks);
     }
     for op in traces.iter_mut().flat_map(|t| &mut t.ops) {
