@@ -1,6 +1,8 @@
 //! User journeys (`journey`): tasks left to right under their sections, each with a face at its
 //! score (1 to 5) and dots for the actors in it, and a legend of actors.
 
+use std::collections::HashMap;
+
 use rune::{Align, oklch};
 
 use super::{bold, dark, hue, section_bands, small, soft, solid, strong};
@@ -27,6 +29,8 @@ pub(crate) struct Journey {
 pub(crate) fn parse(body: &[SourceLine<'_>], max_items: usize) -> Result<Journey, ParseFail> {
     let mut j = Journey { title: None, sections: Vec::new(), actors: Vec::new(), tasks: Vec::new() };
     let mut skipped = Skipped::default();
+    let mut listed = 0;
+    let mut ids: HashMap<String, usize> = HashMap::new();
     for &line in body {
         let l = line.text;
         if let Some(rest) = word(l, "title") {
@@ -58,8 +62,12 @@ pub(crate) fn parse(body: &[SourceLine<'_>], max_items: usize) -> Result<Journey
         }
         let mut actors = Vec::new();
         for a in parts.next().unwrap_or("").split(',').map(clean).filter(|a| !a.is_empty()) {
-            let i = j.actors.iter().position(|x| *x == a).unwrap_or_else(|| {
-                j.actors.push(a);
+            listed += 1;
+            if listed > max_items * ACTORS_EACH {
+                return Err(ParseFail::ItemLimit { limit: max_items * ACTORS_EACH, kind: "actors" });
+            }
+            let i = *ids.entry(a).or_insert_with_key(|a| {
+                j.actors.push(a.clone());
                 j.actors.len() - 1
             });
             if !actors.contains(&i) {
@@ -73,6 +81,9 @@ pub(crate) fn parse(body: &[SourceLine<'_>], max_items: usize) -> Result<Journey
     }
     Ok(j)
 }
+
+/// Actors listed at most, over all tasks, for each item a diagram may have: every one is a dot.
+const ACTORS_EACH: usize = 4;
 
 const COL: f32 = 112.0;
 const GAP: f32 = 10.0;

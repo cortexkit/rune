@@ -170,3 +170,22 @@ fn wrapped_code_breaks_in_the_face_it_is_drawn_in() {
         assert!(rune::text::advance(line.trim_end(), mono) <= label.size[0] + 0.5, "{line:?} in {:?}", label.size);
     }
 }
+
+/// Numbers written digit by digit read as the two-decimal float they stand for, zeros trimmed.
+#[test]
+fn numbers_write_as_two_decimals_with_zeros_trimmed() {
+    let spelled = |v: f32| {
+        let r = (v * 100.0).round() / 100.0;
+        let s = format!("{:.2}", if r == 0.0 { 0.0 } else { r });
+        s.trim_end_matches('0').trim_end_matches('.').to_owned()
+    };
+    let mut v = 0.001f32;
+    while v < 2e6 {
+        for v in [v, -v, v.round(), v + 0.005, v.floor() + 0.1, v.floor() + 0.5] {
+            let mut out = String::new();
+            super::fmt_num(&mut out, v);
+            assert_eq!(out, spelled(v), "{v}");
+        }
+        v *= 1.0007;
+    }
+}

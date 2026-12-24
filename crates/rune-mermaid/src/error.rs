@@ -24,8 +24,8 @@ pub enum MermaidError {
         diagram: String,
         /// The bound that was exceeded.
         limit: usize,
-        /// Which bounded resource hit the limit (`"items"`, `"participants"`, `"members"`, or
-        /// `"attributes"`).
+        /// Which bounded resource hit the limit (`"items"`, `"participants"`, `"members"`,
+        /// `"attributes"`, or `"actors"`).
         kind: &'static str,
     },
     /// Nested blocks (subgraphs, composite states, sequence frames, block groups, C4 boundaries,

@@ -1,6 +1,7 @@
 //! Cubic and monotone Hermite curve sampling, plus point/segment/rect geometry helpers, for
 //! edge routes in layout axes.
 
+use super::super::grid::{around, overlaps};
 use crate::canvas::{bezier, dist, lerp};
 
 /// Controls and sample count for the cubic from `a` to `b` with endpoint slopes `m0`, `m1`;
@@ -16,27 +17,93 @@ fn controls(a: [f32; 2], b: [f32; 2], m0: f32, m1: f32) -> Option<([f32; 2], [f3
         ([a[0] + m0 * dy / 3.0, a[1] + dy / 3.0], [b[0] - m1 * dy / 3.0, b[1] - dy / 3.0])
     };
     let len = dist(a, c1) + dist(c1, c2) + dist(c2, b);
-    Some((c1, c2, (len / 3.0).ceil().clamp(8.0, 96.0) as usize))
+    let steps = (len / 3.0).clamp(8.0, 96.0);
+    let below = steps as usize;
+    Some((c1, c2, below + usize::from(steps > below as f32))) // `ceil` without its library call
 }
 
-/// Tests every 3-point sample along a cubic/Hermite segment from `a` to `b` (ending at `b`).
-pub(super) fn samples_ok(a: [f32; 2], b: [f32; 2], m0: f32, m1: f32, mut ok: impl FnMut([f32; 2]) -> bool) -> bool {
-    let seg_ok = |w0: [f32; 2], w1: [f32; 2], ok: &mut dyn FnMut([f32; 2]) -> bool| -> bool {
-        let steps = (dist(w0, w1) / 3.0).ceil().max(1.0) as usize;
-        (0..steps).all(|k| ok(lerp(w0, w1, k as f32 / steps as f32)))
+/// Something a curve keeps clear of: a node by its index, or a plain rect, and the box it is in.
+pub(super) type Obstacle = (Option<usize>, [f32; 4]);
+
+/// Whether `clear` holds at every 3-point sample along the cubic/Hermite segment from `a` to `b`
+/// (ending at `b`), given the obstacles `near` finds in a box. The segment runs one way along both
+/// axes, so the box around any part of it is its ends' box: it is halved toward the obstacles, and
+/// parts with none near aren't sampled.
+pub(super) fn curve_clear(
+    a: [f32; 2],
+    b: [f32; 2],
+    m0: f32,
+    m1: f32,
+    found: &mut Vec<Obstacle>,
+    near: &dyn Fn([f32; 4], &mut Vec<Obstacle>),
+    clear: &dyn Fn([f32; 2], &[Obstacle]) -> bool,
+) -> bool {
+    let chord = |ends: [[f32; 2]; 2], found: &mut Vec<Obstacle>, from: usize| {
+        let steps = (dist(ends[0], ends[1]) / 3.0).ceil().max(1.0) as usize;
+        let sample = |k: usize| lerp(ends[0], ends[1], k as f32 / steps as f32);
+        let last = steps - 1;
+        part_clear(&sample, 0..last, [sample(0), sample(last)], found, from, &|ends, found, from| ends.iter().all(|&p| clear(p, &found[from..])))
     };
-    let Some((c1, c2, steps)) = controls(a, b, m0, m1) else {
-        return seg_ok(a, b, &mut ok) && ok(b);
-    };
-    let mut prev = a;
-    for s in 1..=steps {
-        let cur = bezier(a, c1, c2, b, s as f32 / steps as f32);
-        if !seg_ok(prev, cur, &mut ok) {
-            return false;
-        }
-        prev = cur;
+    // The end and then the last quarter first: a curve arrives there among the labels beside its
+    // own, and is most often blocked.
+    near(around(b, b), found);
+    if !clear(b, found) {
+        return false;
     }
-    ok(b)
+    let mut part = |at: &dyn Fn(usize) -> [f32; 2], steps: std::ops::Range<usize>, leaf: &dyn Fn([[f32; 2]; 2], &mut Vec<Obstacle>, usize) -> bool| {
+        let ends = [at(steps.start), at(steps.end)];
+        found.clear();
+        near(around(ends[0], ends[1]), found);
+        found.is_empty() || halves_clear(at, steps, ends, found, 0, leaf)
+    };
+    match controls(a, b, m0, m1) {
+        None => part(&|s| if s == 0 { a } else { b }, 0..1, &chord),
+        Some((c1, c2, steps)) => {
+            let point = |s: usize| if s == 0 { a } else { bezier(a, c1, c2, b, s as f32 / steps as f32) };
+            let late = steps - steps / 4;
+            part(&point, late..steps, &chord) && part(&point, 0..late, &chord)
+        }
+    }
+}
+
+/// Whether `leaf` holds on every step of `steps` between the points `at` them (`ends`: the first
+/// and last) that has any of the obstacles `found[from..]` in its box.
+fn part_clear(
+    at: &dyn Fn(usize) -> [f32; 2],
+    steps: std::ops::Range<usize>,
+    ends: [[f32; 2]; 2],
+    found: &mut Vec<Obstacle>,
+    from: usize,
+    leaf: &dyn Fn([[f32; 2]; 2], &mut Vec<Obstacle>, usize) -> bool,
+) -> bool {
+    let near = around(ends[0], ends[1]);
+    let start = found.len();
+    for k in from..start {
+        if overlaps(found[k].1, near) {
+            found.push(found[k]);
+        }
+    }
+    let ok = found.len() == start || halves_clear(at, steps, ends, found, start, leaf);
+    found.truncate(start);
+    ok
+}
+
+/// [`part_clear`] for a part known to have all of `found[from..]` in its box: `leaf` on a single
+/// step, or else both its halves, the far one first.
+fn halves_clear(
+    at: &dyn Fn(usize) -> [f32; 2],
+    steps: std::ops::Range<usize>,
+    ends: [[f32; 2]; 2],
+    found: &mut Vec<Obstacle>,
+    from: usize,
+    leaf: &dyn Fn([[f32; 2]; 2], &mut Vec<Obstacle>, usize) -> bool,
+) -> bool {
+    if steps.len() <= 1 {
+        return leaf(ends, found, from);
+    }
+    let m = steps.start + steps.len() / 2;
+    let mid = at(m);
+    part_clear(at, m..steps.end, [mid, ends[1]], found, from, leaf) && part_clear(at, steps.start..m, [ends[0], mid], found, from, leaf)
 }
 
 /// Monotone cubic Hermite (Fritsch–Carlson) slopes `dx/dy` at each anchor: zero at both ends

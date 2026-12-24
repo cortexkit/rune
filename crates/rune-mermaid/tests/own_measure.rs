@@ -4,7 +4,9 @@
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::Duration;
 
+use rune_core::time::now;
 use rune_mermaid::{
     DiagramStyle, Family, Lines, Measure, MermaidError, TextStyle, try_render_svg_bare_with,
     try_render_svg_with,
@@ -229,4 +231,64 @@ fn a_measure_that_panics_costs_the_diagram_alone() {
         Err(MermaidError::InternalError)
     );
     assert!(try_render_svg_with(STATE, &style, Rc::new(Fixed(7.0))).is_ok());
+}
+
+/// How long `src` takes to lay out and write.
+fn timed(src: &str) -> Duration {
+    let start = now();
+    svg(src, Fixed(7.0));
+    start.elapsed()
+}
+
+/// Sources where comparing each thing with every other takes seconds. The bounds are ten times and
+/// more what these take now, for a slow or busy machine.
+#[test]
+fn hostile_sources_draw_quickly() {
+    let edges = |link: fn(usize) -> String| (0..390).map(link).collect::<String>();
+    let labels: String = (0..18)
+        .flat_map(|a| (0..18).map(move |b| format!("a{a} -->|{a}.{b}| b{b}\n")))
+        .collect();
+    for (what, src) in [
+        (
+            "edges between two nodes",
+            format!("flowchart TD\n{}", edges(|i| format!("A-->|x{i}|B\n"))),
+        ),
+        (
+            "the same between two states",
+            format!(
+                "stateDiagram-v2\n{}",
+                edges(|i| format!("A --> B : x{i}\n"))
+            ),
+        ),
+        (
+            "the same between two classes",
+            format!("classDiagram\n{}", edges(|i| format!("A --> B : x{i}\n"))),
+        ),
+        (
+            "the same between two entities",
+            format!("erDiagram\n{}", edges(|i| format!("A ||--o{{ B : x{i}\n"))),
+        ),
+        (
+            "dotted edges",
+            format!(
+                "requirementDiagram\nelement a {{\n}}\nelement b {{\n}}\n{}",
+                edges(|_| "a - traces -> b\n".to_owned())
+            ),
+        ),
+        (
+            "all of a layer to all of the next",
+            format!("flowchart TD\n{labels}"),
+        ),
+        (
+            "openers without closers",
+            format!("flowchart TD\nA{}", "[(".repeat(8_000)),
+        ),
+        (
+            "a label of closers",
+            format!("mindmap\nroot\n  A{}", ")".repeat(16_000)),
+        ),
+    ] {
+        let total = timed(&src);
+        assert!(total < Duration::from_secs(1), "{what}: {total:?}");
+    }
 }

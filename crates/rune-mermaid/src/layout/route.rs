@@ -9,13 +9,14 @@
 mod curve;
 mod lanes;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use super::draw::{NodeShape, boundary, outline};
 use super::fan::{FanEnd, departure, spread};
 use super::grid::{Grid, overlaps};
 use super::layered::Placed;
-use curve::{along, anchor_slopes, curve_with_slopes, samples_ok, seg_dist};
+use curve::{Obstacle, along, anchor_slopes, curve_clear, curve_with_slopes, seg_dist};
 use crate::canvas::contains_polygon as inside;
 
 /// Clearance between an edge and nodes it passes.
@@ -66,6 +67,8 @@ pub(crate) struct Ctx<'a> {
     /// Anchors and label computed during [`Ctx::fanned`] for edges whose slots stayed unfanned.
     cached_flip: bool,
     cached: Vec<Option<CachedRoute>>,
+    /// Scratch for [`Ctx::clear_segment`], which runs thousands of times a diagram.
+    found: RefCell<Vec<Obstacle>>,
 }
 
 type CachedRoute = (Vec<[f32; 2]>, Option<[f32; 2]>);
@@ -113,7 +116,7 @@ impl<'a> Ctx<'a> {
             placed, sizes: sizes.to_vec(), shapes, labels, across, ends, centers, outlines,
             slots: Vec::new(), homes: Vec::new(), stops: Vec::new(), twins,
             node_boxes, node_grid, label_rects, label_grid, cluster_rects, cluster_grid,
-            cached_flip: false, cached: Vec::new(),
+            cached_flip: false, cached: Vec::new(), found: RefCell::default(),
         }
     }
 
@@ -322,42 +325,37 @@ impl<'a> Ctx<'a> {
     /// Whether the cubic from `a` to `b` (with endpoint slopes `m0`, `m1`) stays clear of every
     /// node but `ends`, other labels, and foreign clusters.
     fn clear_segment(&self, edge: usize, a: [f32; 2], b: [f32; 2], m0: f32, m1: f32, ends: (usize, usize)) -> bool {
-        // Every point on a monotone Hermite / zero-slope cubic lies within the convex hull of its
-        // control points, which is bounded by the segment's AABB.
-        let q = [a[0].min(b[0]) - 1e-3, a[1].min(b[1]) - 1e-3, a[0].max(b[0]) + 1e-3, a[1].max(b[1]) + 1e-3];
-        let mut nodes: Vec<usize> = Vec::new();
-        self.node_grid.query(q, |v| {
-            if v != ends.0 && v != ends.1 && overlaps(self.node_boxes[v], q) {
-                nodes.push(v);
-            }
-        });
-        if nodes.len() > 1 {
-            nodes.sort_unstable();
-            nodes.dedup();
-        }
-        let mut boxes: Vec<[f32; 4]> = Vec::new();
-        self.label_grid.query(q, |idx| {
-            let (j, r) = self.label_rects[idx];
-            if j != edge && overlaps(r, q) && !boxes.contains(&r) {
-                boxes.push(r);
-            }
-        });
         let (from, to) = self.ends[edge];
-        let mut foreign: Vec<[f32; 4]> = Vec::new();
-        self.cluster_grid.query(q, |idx| {
-            let (c, r) = self.cluster_rects[idx];
-            if overlaps(r, q) && !self.in_home(from, c) && !self.in_home(to, c) && !foreign.contains(&r) {
-                foreign.push(r);
-            }
-        });
-        if nodes.is_empty() && boxes.is_empty() && foreign.is_empty() {
-            return true;
-        }
-        samples_ok(a, b, m0, m1, |p| {
-            nodes.iter().all(|&v| self.clear_of(v, p, NODE_GAP))
-                && boxes.iter().all(|r| p[0] < r[0] || p[0] > r[2] || p[1] < r[1] || p[1] > r[3])
-                && foreign.iter().all(|r| p[0] < r[0] || p[0] > r[2] || p[1] < r[1] || p[1] > r[3])
-        })
+        let near = |q: [f32; 4], found: &mut Vec<Obstacle>| {
+            self.node_grid.query(q, |v| {
+                if v != ends.0 && v != ends.1 && overlaps(self.node_boxes[v], q) {
+                    found.push((Some(v), self.node_boxes[v]));
+                }
+            });
+            self.label_grid.query(q, |idx| {
+                let (j, r) = self.label_rects[idx];
+                if j != edge && overlaps(r, q) {
+                    found.push((None, r));
+                }
+            });
+            self.cluster_grid.query(q, |idx| {
+                let (c, r) = self.cluster_rects[idx];
+                if overlaps(r, q) && !self.in_home(from, c) && !self.in_home(to, c) {
+                    found.push((None, r));
+                }
+            });
+        };
+        let clear = |p: [f32; 2], found: &[Obstacle]| {
+            found.iter().all(|&(node, r)| match node {
+                Some(v) => self.clear_of(v, p, NODE_GAP),
+                None => p[0] < r[0] || p[0] > r[2] || p[1] < r[1] || p[1] > r[3],
+            })
+        };
+        let mut found = self.found.take();
+        found.clear();
+        let ok = curve_clear(a, b, m0, m1, &mut found, &near, &clear);
+        self.found.replace(found);
+        ok
     }
 
     fn clear(&self, edge: usize, a: [f32; 2], b: [f32; 2], ends: (usize, usize)) -> bool {

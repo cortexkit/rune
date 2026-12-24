@@ -158,7 +158,13 @@ pub(crate) struct Canvas {
     /// A horizontal diagram turned vertical to fit: its edges are keyed apart from the
     /// horizontal ones'.
     pub(crate) turned: bool,
+    /// Dashes drawn so far ([`Canvas::dashed`]).
+    pub(crate) dashes: usize,
 }
+
+/// How many dashes a drawing takes at their own length before they lengthen: some 200,000 points
+/// of dotted line.
+const DASHES: usize = 1 << 15;
 
 impl Canvas {
     pub(crate) fn fill(&mut self, points: Vec<[f32; 2]>, color: Color) {
@@ -215,7 +221,16 @@ impl Canvas {
         Some((*origin, spec))
     }
 
+    /// `points` in dashes `on` long and `off` apart, both doubled for every [`DASHES`] the canvas
+    /// already holds, so hundreds of dotted lines across a huge drawing stay a few megabytes.
     pub(crate) fn dashed(&mut self, points: &[[f32; 2]], width: f32, color: Color, on: f32, off: f32) {
+        let longer = 2f32.powi((self.dashes / DASHES).min(32) as i32);
+        let (on, off, before) = (on * longer, off * longer, self.ops.len());
+        self.dash(points, width, color, on, off);
+        self.dashes += self.ops.len() - before;
+    }
+
+    fn dash(&mut self, points: &[[f32; 2]], width: f32, color: Color, on: f32, off: f32) {
         let mut dash: Vec<[f32; 2]> = Vec::new();
         let mut drawing = true;
         let mut left = on;
@@ -279,6 +294,7 @@ impl Canvas {
         self.marks.extend(other.marks.into_iter().map(|(o, l, p)| (o + base, l + shift, p)));
         self.op_paths.extend(other.op_paths.into_iter().map(|(i, o, s)| (i + base, o, s)));
         self.ops.extend(other.ops);
+        self.dashes += other.dashes;
         self.labels.extend(other.labels);
         self.traces.extend(other.traces.into_iter().map(|t| Trace { label: t.label.map(|(i, g)| (i + shift, g)), ..t }));
     }
@@ -341,7 +357,8 @@ impl Canvas {
                 shape.stroke_with(points.iter().map(|&p| map(p)).collect::<Vec<_>>(), *closed, *width, *cap, *color)
             }
         };
-        let (pieces, label_keys) = pieces(&self, map, analytic);
+        // Only elements are drawn in pieces.
+        let (pieces, label_keys) = if cfg!(feature = "text-engine") { pieces(&self, map, analytic) } else { Default::default() };
         let hovers = self.hovers(map, paint);
         let labels = self.labels.into_iter().map(|l| Label { at: map(l.at), ..l }).collect();
         let full = [b[2] - b[0] + 2.0 * pad, b[3] - b[1] + 2.0 * pad];

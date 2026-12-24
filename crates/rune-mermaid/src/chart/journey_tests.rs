@@ -43,3 +43,17 @@ fn draws_tasks_sections_and_actors() {
     let low = |p: &DiagramStyle, score: f32| mood(score, p).to_oklab();
     assert!(low(&paint, 5.0)[0] > 0.5 && low(&paint, 1.0)[0] > 0.5);
 }
+
+#[test]
+fn actors_are_listed_once_and_bounded() {
+    let parse = |body: &str| {
+        let lines: Vec<SourceLine<'_>> = body.lines().enumerate().map(|(i, text)| SourceLine { line: i + 1, indent: 0, text }).collect();
+        super::parse(&lines, 10)
+    };
+    let j = parse("Walk: 3: me, you\nRun: 5: you, them").expect("reads");
+    assert_eq!(j.actors, ["me", "you", "them"]);
+    assert_eq!(j.tasks[1].actors, [1, 2]);
+    let crowd = |n: usize| format!("Walk: 3: {}", (0..n).map(|i| format!("a{i}")).collect::<Vec<_>>().join(","));
+    assert!(parse(&crowd(40)).is_ok());
+    assert_eq!(parse(&crowd(41)).unwrap_err(), ParseFail::ItemLimit { limit: 40, kind: "actors" });
+}

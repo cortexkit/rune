@@ -4,6 +4,7 @@
 use rune::{Align, Color, TextStyle};
 
 use super::draw::{Edge, Head, Line};
+use super::grid::{Grid, around, overlaps};
 use super::route::{Ctx, Route};
 use crate::canvas::parts::{Kind, Part};
 use crate::canvas::{Canvas, Measured, arrowhead, diamond_head, ellipse, lerp, over_color, rounded_rect, smooth, unit};
@@ -81,6 +82,7 @@ pub(crate) fn edges(c: &mut Canvas, ctx: &Ctx, edges: &[Edge], labels: &[Option<
         .enumerate()
         .filter_map(|(j, o)| o.as_ref().and_then(|o| o.1).map(|g| (j, g)))
         .collect();
+    let gap_grid = Grid::new_mapped(&all_gaps, |g| g.1);
     for (i, e) in edges.iter().enumerate() {
         c.part(Some(Part::Index(Kind::Edge, i)));
         let start = c.ops.len();
@@ -98,24 +100,41 @@ pub(crate) fn edges(c: &mut Canvas, ctx: &Ctx, edges: &[Edge], labels: &[Option<
                 }
             }
             Some((r, gap)) => {
-                let curve_box = r.curve.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| {
-                    [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]
-                });
-                let hits_curve = |rect: [f32; 4]| {
-                    curve_box[2] >= rect[0] && curve_box[0] <= rect[2] && curve_box[3] >= rect[1] && curve_box[1] <= rect[3]
-                };
-                let others = all_gaps.iter().filter(|&&(j, _)| j != i).map(|&(_, g)| g);
-                let mut runs = vec![r.curve.clone()];
+                let curve_box = bounds(&r.curve);
+                let hits_curve = |rect: [f32; 4]| overlaps(curve_box, rect);
+                // The labels some chord of the curve comes near, in edge order: no other cuts it.
+                let mut near: Vec<usize> = Vec::new();
+                for w in r.curve.windows(2) {
+                    let chord = around(w[0], w[1]);
+                    gap_grid.query(chord, |k| {
+                        if overlaps(all_gaps[k].1, chord) {
+                            near.push(k);
+                        }
+                    });
+                }
+                near.sort_unstable();
+                near.dedup(); // Two chords may come near the same label.
+                let others = near.into_iter().map(|k| all_gaps[k]).filter(|&(j, _)| j != i).map(|(_, g)| g);
+                let mut runs = vec![(r.curve.clone(), curve_box)];
                 // Cut into a scratch list swapped back each time, so the outer list keeps its
                 // allocation across every rect the curve crosses instead of a fresh one per cut.
-                let mut cut: Vec<Vec<[f32; 2]>> = Vec::new();
+                let mut cut: Vec<(Vec<[f32; 2]>, [f32; 4])> = Vec::new();
                 for rect in gap.iter().copied().chain(titles.iter().copied()).chain(others) {
                     if hits_curve(rect) {
-                        cut.extend(runs.iter().flat_map(|run| outside(run, rect)));
+                        for (run, b) in runs.drain(..) {
+                            if overlaps(b, rect) {
+                                cut.extend(outside(&run, rect).into_iter().map(|run| {
+                                    let b = bounds(&run);
+                                    (run, b)
+                                }));
+                            } else {
+                                cut.push((run, b));
+                            }
+                        }
                         std::mem::swap(&mut runs, &mut cut);
-                        cut.clear();
                     }
                 }
+                let runs: Vec<Vec<[f32; 2]>> = runs.into_iter().map(|r| r.0).collect();
                 connector(c, &runs, [(r.tip_start, r.dir_start), (r.tip_end, r.dir_end)], e, paint);
                 if let (Some(m), Some(at), Some(g)) = (&labels[i], r.label, *gap) {
                     // Every label sits on a chip a shade off what's behind it, so it reads as the
@@ -132,6 +151,11 @@ pub(crate) fn edges(c: &mut Canvas, ctx: &Ctx, edges: &[Edge], labels: &[Option<
         c.trace(e.from, e.to, start, color, lit_label);
     }
     c.part(None);
+}
+
+/// The box around `points`, `[x0, y0, x1, y1]`.
+fn bounds(points: &[[f32; 2]]) -> [f32; 4] {
+    points.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])])
 }
 
 /// The runs of `curve` outside `rect` (`[x0, y0, x1, y1]`), cut where they cross its edge.

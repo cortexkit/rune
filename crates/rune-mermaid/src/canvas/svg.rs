@@ -215,7 +215,9 @@ fn emit_label(out: &mut String, indent: &str, l: &Label) {
 fn push_runs(out: &mut String, l: &Label, range: std::ops::Range<usize>) {
     let mut at = range.start;
     let mono = svg_font_family(rune::tok::Family::Mono);
-    for r in l.code.ranges.iter().filter(|r| r.end > range.start && r.start < range.end) {
+    // In order, so a label of many lines and much code finds each line's without passing them all.
+    let first = l.code.ranges.partition_point(|r| r.end <= range.start);
+    for r in l.code.ranges[first..].iter().take_while(|r| r.start < range.end) {
         let (s, e) = (r.start.max(range.start), r.end.min(range.end));
         push_xml_escaped(out, l.text.get(at..s).unwrap_or(""));
         out.push_str(r#"<tspan font-family=""#);
@@ -326,6 +328,26 @@ fn fmt_num(out: &mut String, v: f32) {
         out.push('0');
         return;
     }
+    let scaled = (v * 100.0).abs();
+    if scaled < 1e7 {
+        // Whole numbers write several times faster than a fixed-precision float, and up to here
+        // they give the same digits. Rounded by hand: `round` is a library call on some targets.
+        let below = scaled as u32;
+        let n = below + u32::from(scaled - below as f32 >= 0.5);
+        let (whole, part) = (n / 100, n % 100);
+        if v < 0.0 && n > 0 {
+            out.push('-');
+        }
+        push_digits(out, whole);
+        if part > 0 {
+            out.push('.');
+            out.push(char::from(b'0' + (part / 10) as u8));
+            if part % 10 > 0 {
+                out.push(char::from(b'0' + (part % 10) as u8));
+            }
+        }
+        return;
+    }
     let r = (v * 100.0).round() / 100.0;
     let r = if r == 0.0 { 0.0 } else { r };
     if (r - r.round()).abs() < 1e-4 {
@@ -333,6 +355,13 @@ fn fmt_num(out: &mut String, v: f32) {
     } else {
         push_trimmed(out, format_args!("{r:.2}"));
     }
+}
+
+fn push_digits(out: &mut String, n: u32) {
+    if n >= 10 {
+        push_digits(out, n / 10);
+    }
+    out.push(char::from(b'0' + (n % 10) as u8));
 }
 
 fn fmt_alpha(out: &mut String, a: f32) {

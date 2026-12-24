@@ -56,12 +56,8 @@ impl Ctx<'_> {
                 }
             }
             let mid_u = if u_range.0 <= u_range.1 { (u_range.0 + u_range.1) * 0.5 } else { span * 0.5 };
-            let (Some(mut d1), Some(mut d2)) = (
-                ramp(a, x, s, mid_u.max(24.0).min(span * 0.8)),
-                ramp(b, x, -s, (span - mid_u).max(24.0).min(span * 0.8)),
-            ) else {
-                continue;
-            };
+            let Some(mut d1) = ramp(a, x, s, mid_u.max(24.0).min(span * 0.8)) else { continue };
+            let Some(mut d2) = ramp(b, x, -s, (span - mid_u).max(24.0).min(span * 0.8)) else { continue };
             if d1 + d2 > span {
                 let k = span / (d1 + d2);
                 (d1, d2) = (d1 * k, d2 * k);
