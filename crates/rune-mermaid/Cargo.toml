@@ -5,9 +5,16 @@ edition.workspace = true
 license.workspace = true
 description = "Native Mermaid diagrams for Rune (17 diagram types), drawn with Rune shapes and text."
 
+[features]
+default = ["text-engine"]
+# Measure labels with Rune's text engine and draw diagrams as elements. Off, the crate doesn't
+# depend on `rune`: it parses, lays out and writes SVG with text measured by the caller's `Measure`.
+text-engine = ["dep:procwatch", "dep:rune"]
+
 [dependencies]
-procwatch = { workspace = true }
-rune = { workspace = true }
+procwatch = { workspace = true, optional = true }
+rune = { workspace = true, optional = true }
+rune-core = { workspace = true }
 
 [dev-dependencies]
 rune = { workspace = true, default-features = true }

@@ -263,7 +263,7 @@ fn built_bytes(src: &str, built: &Built) -> usize {
         std::mem::size_of::<Scene>()
             + s.title.as_ref().map_or(0, String::len)
             + s.pieces.iter().map(|p| std::mem::size_of_val(p) + p.key.len() + shape(&p.shape)).sum::<usize>()
-            + s.labels.iter().map(|l| std::mem::size_of_val(l) + l.text.len()).sum::<usize>()
+            + s.labels.iter().map(|l| std::mem::size_of_val(l) + l.text.len() + std::mem::size_of_val(l.lines.as_slice())).sum::<usize>()
             + s.label_keys.iter().map(|k| std::mem::size_of_val(k) + k.0.len()).sum::<usize>()
             + s.hovers.iter().map(|h| std::mem::size_of_val(h) + h.key.len() + shape(&h.lit) + std::mem::size_of_val(h.labels.as_slice())).sum::<usize>()
             + s.ops.iter().map(|op| std::mem::size_of_val(op) + std::mem::size_of_val(points(op))).sum::<usize>()

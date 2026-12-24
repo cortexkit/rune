@@ -59,6 +59,7 @@ pub(crate) fn render(scene: &Scene, paint: &DiagramStyle, framed: bool) -> Strin
             code: t.code.clone(),
             at: [(total_w - t.size[0]) * 0.5, pad],
             size: t.size,
+            lines: t.lines.clone(),
             font: title_font(paint),
             color: paint.text,
             wrap: t.wrap,
@@ -158,7 +159,7 @@ fn emit_label(out: &mut String, indent: &str, l: &Label) {
     if l.text.is_empty() || l.color.a <= 1e-4 {
         return;
     }
-    let lines = rune::text::measure_lines(&l.text, l.font, l.wrap.then_some(l.size[0] + 2.0));
+    let lines = &l.lines;
     if lines.is_empty() {
         return;
     }
@@ -194,7 +195,7 @@ fn emit_label(out: &mut String, indent: &str, l: &Label) {
     out.push('"');
     push_text_attrs(out, l.color, l.font, &family, anchor);
     out.push('>');
-    for (range, baseline) in lines {
+    for (range, baseline) in lines.iter().cloned() {
         let text = l.text.get(range.clone()).unwrap_or("");
         if text.is_empty() {
             continue;

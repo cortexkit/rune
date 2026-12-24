@@ -6,7 +6,9 @@
 
 use std::ops::Range;
 
-use rune::{Color, Span, TextStyle};
+use rune::TextStyle;
+#[cfg(feature = "text-engine")]
+use rune::{Color, Span};
 
 /// The byte ranges of a label's shown text that are code. `whole`: all of it is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -20,8 +22,15 @@ impl Code {
         self.ranges.is_empty()
     }
 
+    /// The code's ranges and the style each is set in: `font`'s lines, monospaced.
+    pub(crate) fn styles(&self, font: TextStyle) -> Vec<(Range<usize>, TextStyle)> {
+        let mono = TextStyle { size: mono_size(font), line_height: font.line_px(), ..font.mono() };
+        self.ranges.iter().map(|r| (r.clone(), mono)).collect()
+    }
+
     /// The spans that set the code in `font`'s size, monospaced; code inside prose sits on a
     /// `pill` when one is given, as inline code does in Markdown.
+    #[cfg(feature = "text-engine")]
     pub(crate) fn spans(&self, font: TextStyle, pill: Option<Color>) -> Vec<Span> {
         let size = mono_size(font);
         self.ranges

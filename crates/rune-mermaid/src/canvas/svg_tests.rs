@@ -151,3 +151,22 @@ fn code_labels_serialize_in_monospace() {
     let prose = crate::render_svg("flowchart TD\n  A[Event arrives] -->|yes| B[Close stream]", &style).expect("draws");
     assert!(!prose.contains("monospace"), "{prose}");
 }
+
+/// A long line of code breaks by the monospace widths it is drawn in, so its lines are as many
+/// and as wide as the box laid out for them.
+#[test]
+fn wrapped_code_breaks_in_the_face_it_is_drawn_in() {
+    let style = crate::DiagramStyle::neutral(false);
+    let code = "total = items.reduce((sum, item) => sum + item)";
+    let svg = render_svg(&format!("flowchart TD\n  A[\"{code}\"]"), &style).expect("draws");
+    let lines: Vec<String> = svg.split("font-size=\"12\">").skip(1).map(|l| {
+        l.split("</tspan>").next().unwrap_or_default().replace("&gt;", ">")
+    }).collect();
+    assert_eq!(lines.concat(), code, "{svg}");
+    let label = crate::canvas::measure(code, style.font);
+    assert_eq!(lines.len(), (label.size[1] / style.font.line_px()).round() as usize, "{lines:?}");
+    for line in &lines {
+        let mono = rune::TextStyle::new(12.0, 400.0).mono();
+        assert!(rune::text::advance(line.trim_end(), mono) <= label.size[0] + 0.5, "{line:?} in {:?}", label.size);
+    }
+}

@@ -1,12 +1,19 @@
-use rune::{Color, El, TextHighlight, Transition, canvas, col, el, text};
+use rune::Color;
+#[cfg(feature = "text-engine")]
+use rune::{El, TextHighlight, Transition, canvas, col, el, text};
 
 use super::hover::Spot;
 use super::parts::{LabelKey, Piece};
-use super::{CARD_PAD, Label, Op, TITLE_GAP, measure, room, title_font};
+use super::{Label, Op};
+#[cfg(feature = "text-engine")]
+use super::{CARD_PAD, TITLE_GAP, measure, room, title_font};
+#[cfg(feature = "text-engine")]
 use crate::DiagramStyle;
 
+#[cfg(feature = "text-engine")]
 type Marks<'a> = Option<&'a dyn Fn(&str) -> Vec<TextHighlight>>;
 
+#[cfg(feature = "text-engine")]
 fn marked(el: El, key: &str, marks: Marks<'_>) -> El {
     if let Some(paint) = marks { el.text_highlights(paint(key)) } else { el }
 }
@@ -47,6 +54,7 @@ impl Scene {
     /// The diagram card. `streaming`: its source is still arriving, so each node, edge and frame
     /// new since the last build comes in on its own ([`super::parts::Kind::enter`]); otherwise
     /// everything shows the frame it mounts.
+    #[cfg(feature = "text-engine")]
     pub(crate) fn el(&self, paint: &DiagramStyle, streaming: bool) -> El {
         let still = |t: Transition| if streaming { t } else { Transition::none() };
         let mut card = col()
@@ -71,6 +79,7 @@ impl Scene {
     }
 
     /// The title and drawing without the card around them, and the size they take.
+    #[cfg(feature = "text-engine")]
     pub(crate) fn drawing(&self, paint: &DiagramStyle, marks: Marks<'_>) -> (El, [f32; 2]) {
         let mut size = self.size;
         let mut out = col().items_center();
@@ -82,11 +91,13 @@ impl Scene {
         (out.child(self.diagram_el(false, marks)), size)
     }
 
+    #[cfg(feature = "text-engine")]
     fn title_el(&self, paint: &DiagramStyle, streaming: bool, marks: Marks<'_>) -> Option<El> {
         let still = if streaming { Transition::opacity() } else { Transition::none() };
         self.title.as_ref().map(|title| marked(text(title.clone()).key("title").font(title_font(paint)).color(paint.text).transition(still), "title", marks))
     }
 
+    #[cfg(feature = "text-engine")]
     fn diagram_el(&self, streaming: bool, marks: Marks<'_>) -> El {
         let [w, h] = self.full;
         let still = |t: Transition| if streaming { t } else { Transition::none() };

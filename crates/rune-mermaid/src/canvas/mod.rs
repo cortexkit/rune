@@ -2,19 +2,25 @@
 
 pub(crate) mod code;
 pub(crate) mod curves;
+#[cfg(feature = "text-engine")]
 pub(crate) mod drawing;
 mod geometry;
 pub(crate) mod hover;
 mod ink;
 pub(crate) mod parts;
 mod scene;
+#[cfg(feature = "text-engine")]
 pub(crate) mod scenes;
 pub(crate) mod shape;
 pub(crate) mod svg;
 
+use std::ops::Range;
+use std::rc::Rc;
+
 use rune::{Align, Color, LineCap, Shape, TextStyle};
 
 use crate::DiagramStyle;
+use crate::measure::{lines, size};
 use hover::{Hover, Trace};
 use parts::{Mark, Names, pieces};
 
@@ -37,12 +43,13 @@ fn fit(width: f32, paint: &DiagramStyle) -> f32 {
     if width <= room(paint) { 1.0 } else { (room(paint) / width).max(paint.min_scale.clamp(0.0, 1.0)) }
 }
 
-/// Text measured for a diagram: its size, whether it wraps at [`WRAP`], and which of it is
-/// code ([`code::split`]).
+/// Text measured for a diagram: its size and lines ([`crate::Lines`]), whether it wraps at
+/// [`WRAP`], and which of it is code ([`code::split`]).
 #[derive(Clone, Default)]
 pub(crate) struct Measured {
     pub text: String,
     pub size: [f32; 2],
+    pub lines: Rc<Vec<(Range<usize>, f32)>>,
     pub wrap: bool,
     pub code: code::Code,
 }
@@ -62,13 +69,13 @@ pub(crate) fn measure_wrap(s: &str, font: TextStyle, max_w: f32) -> Measured {
         return Measured::default();
     }
     let (text, code) = code::split(s);
-    let spans = code.spans(font, None);
-    let (w, h) = rune::text::measure(&text, &spans, font, None);
-    if w <= max_w {
-        return Measured { text, size: [w, h], wrap: false, code };
+    let spans = code.styles(font);
+    let m = lines(&text, font, &spans, None);
+    if m.size[0] <= max_w {
+        return Measured { text, size: m.size, lines: m.lines.into(), wrap: false, code };
     }
-    let (w, h) = rune::text::measure(&text, &spans, font, Some(max_w));
-    Measured { text, size: [w, h], wrap: true, code }
+    let m = lines(&text, font, &spans, Some(max_w));
+    Measured { text, size: m.size, lines: m.lines.into(), wrap: true, code }
 }
 
 /// [`measure`], wrapped to the narrowest width that takes as few lines, so the lines come out
@@ -79,16 +86,20 @@ pub(crate) fn measure_balanced(s: &str, font: TextStyle) -> Measured {
     if !m.wrap || m.code.whole {
         return m;
     }
-    let spans = m.code.spans(font, None);
-    let (mut lo, mut hi) = (0.0, m.size[0]);
+    let spans = m.code.styles(font);
+    let widest = m.size[0];
+    let (mut lo, mut hi) = (0.0, widest);
     while hi - lo > 1.0 {
         let mid = (lo + hi) / 2.0;
-        let (w, h) = rune::text::measure(&m.text, &spans, font, Some(mid));
+        let [w, h] = size(&m.text, font, &spans, Some(mid));
         if h > m.size[1] + 0.5 {
             lo = mid;
         } else {
             (hi, m.size[0]) = (mid, w);
         }
+    }
+    if hi < widest {
+        m.lines = lines(&m.text, font, &spans, Some(hi)).lines.into();
     }
     m
 }
@@ -120,6 +131,8 @@ pub(crate) struct Label {
     pub code: code::Code,
     pub at: [f32; 2],
     pub size: [f32; 2],
+    /// Its lines' bytes and baselines ([`crate::Lines::lines`]).
+    pub lines: Rc<Vec<(Range<usize>, f32)>>,
     pub font: TextStyle,
     pub color: Color,
     pub wrap: bool,
@@ -255,7 +268,7 @@ impl Canvas {
 
     pub(crate) fn label_at(&mut self, m: &Measured, at: [f32; 2], font: TextStyle, color: Color, align: Align) {
         if !m.text.is_empty() {
-            self.labels.push(Label { text: m.text.clone(), code: m.code.clone(), at, size: m.size, font, color, wrap: m.wrap, align });
+            self.labels.push(Label { text: m.text.clone(), code: m.code.clone(), at, size: m.size, lines: m.lines.clone(), font, color, wrap: m.wrap, align });
         }
     }
 

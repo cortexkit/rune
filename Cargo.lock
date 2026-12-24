@@ -4726,6 +4726,7 @@ version = "0.0.1"
 dependencies = [
  "procwatch",
  "rune",
+ "rune-core",
 ]
 
 [[package]]

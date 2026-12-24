@@ -103,24 +103,45 @@
 //! closes. [`render_streamed`] lays the finished source out as [`render`] and
 //! [`render_with_hover`] do (they draw everything the frame it mounts), so a diagram settles in
 //! one glide once it has all arrived and doesn't move after.
+//!
+//! **Without the text engine.** With `default-features = false` the crate doesn't depend on `rune`.
+//! It parses, lays out and writes SVG ([`try_render_svg_with`], [`try_render_svg_bare_with`]) with
+//! every text's size and line breaks answered by the caller's [`Measure`].
 
 #![forbid(unsafe_code)]
+// The unit tests lay out with Rune's fonts, so there are none without the text engine;
+// `tests/own_measure.rs` covers that build.
+#![cfg(any(feature = "text-engine", not(test)))]
 
+/// The colours, shapes and text styles `rune` re-exports, from the crate that holds them.
+#[cfg(not(feature = "text-engine"))]
+extern crate rune_core as rune;
+
+// Without the text engine nothing hovers, streams in or draws as elements, so what serves only
+// that goes unused.
+#[cfg_attr(not(feature = "text-engine"), allow(dead_code))]
 mod canvas;
 mod chart;
 mod error;
 mod graph;
+#[cfg_attr(not(feature = "text-engine"), allow(dead_code))]
 mod layout;
+mod measure;
 mod parser;
 mod sequence;
 mod sheet;
 mod syntax;
 
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 
-use rune::{Color, El, TextStyle, oklch, oklcha, tok};
+#[cfg(feature = "text-engine")]
+use rune::El;
+use rune::{Color, oklch, oklcha, tok};
 
-use canvas::{Scene, scenes};
+use canvas::Scene;
+#[cfg(feature = "text-engine")]
+use canvas::scenes;
 use parser::{Diagram, parse, parse_with, try_parse_with};
 #[cfg(test)]
 use parser::{Parsed, cleaned, guarded};
@@ -128,12 +149,19 @@ use parser::{Parsed, cleaned, guarded};
 pub(crate) use sheet::{EdgeStyle, NodeStyle, StyleSheet, adapt_fill, adapt_stroke, oklab_mix, parse_color_spec, parse_edge_style_props, parse_px, parse_style_props};
 pub(crate) use syntax::{Cur, clean, clean_quoted, keyword, parse_title_rest, statements, word};
 
+#[cfg(feature = "text-engine")]
 pub use canvas::drawing::DrawingModel;
+#[cfg(feature = "text-engine")]
 pub use canvas::drawing::prepare_drawing;
+#[cfg(feature = "text-engine")]
 pub use canvas::drawing::try_prepare_drawing;
 pub use canvas::hover::Hover;
 pub use error::MermaidError;
+pub use measure::Lines;
+pub use measure::Measure;
 pub use parser::may_draw;
+pub use rune::Family;
+pub use rune::TextStyle;
 
 /// Colours and type a diagram draws with.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -248,11 +276,13 @@ impl DiagramStyle {
 }
 
 /// `src` drawn as a diagram card in `style`, or `None` when it is outside the supported subset.
+#[cfg(feature = "text-engine")]
 pub fn render(src: &str, style: &DiagramStyle) -> Option<El> {
     try_render(src, style).ok()
 }
 
 /// Like [`render`], returning a [`MermaidError`] explaining why `src` produced no diagram.
+#[cfg(feature = "text-engine")]
 pub fn try_render(src: &str, style: &DiagramStyle) -> Result<El, MermaidError> {
     try_render_with_hover(src, style, Hover::Edges, style.text.alpha(0.9))
 }
@@ -260,12 +290,14 @@ pub fn try_render(src: &str, style: &DiagramStyle) -> Result<El, MermaidError> {
 /// [`render`], with `hover` lighting up in `color` while the pointer is over a flowchart, state
 /// or class diagram node; an edge, or its label, lights itself and its label whatever `hover` is
 /// short of [`Hover::Off`].
+#[cfg(feature = "text-engine")]
 pub fn render_with_hover(src: &str, style: &DiagramStyle, hover: Hover, color: Color) -> Option<El> {
     try_render_with_hover(src, style, hover, color).ok()
 }
 
 /// Like [`render_with_hover`], returning a [`MermaidError`] explaining why `src` produced no
 /// diagram.
+#[cfg(feature = "text-engine")]
 pub fn try_render_with_hover(src: &str, style: &DiagramStyle, hover: Hover, color: Color) -> Result<El, MermaidError> {
     render_inner(src, style, hover, color, Mode::Still)
 }
@@ -274,6 +306,7 @@ pub fn try_render_with_hover(src: &str, style: &DiagramStyle, hover: Hover, colo
 /// edge and frame new since the last build comes in on its own, and the rest glide into place.
 /// The diagram only grows: what's drawn keeps its order and place, as far as what's new leaves
 /// room, and no gap closes.
+#[cfg(feature = "text-engine")]
 pub fn render_streaming(src: &str, style: &DiagramStyle, hover: Hover, color: Color) -> Option<El> {
     render_inner(src, style, hover, color, Mode::Growing).ok()
 }
@@ -281,12 +314,14 @@ pub fn render_streaming(src: &str, style: &DiagramStyle, hover: Hover, color: Co
 /// [`render_streaming`] for the whole source once it has all arrived: laid out as
 /// [`render_with_hover`] lays it out, so the diagram settles there in one glide, while what's
 /// new since the last build still comes in on its own.
+#[cfg(feature = "text-engine")]
 pub fn render_streamed(src: &str, style: &DiagramStyle, hover: Hover, color: Color) -> Option<El> {
     render_inner(src, style, hover, color, Mode::Settled).ok()
 }
 
 /// A diagram's title and drawing without its card, for a viewer that frames and scales it
 /// itself (a lightbox whose frame stays the card's size while the drawing grows).
+#[cfg(feature = "text-engine")]
 #[non_exhaustive]
 pub struct Drawing {
     pub el: El,
@@ -299,6 +334,7 @@ pub struct Drawing {
     style: DiagramStyle,
 }
 
+#[cfg(feature = "text-engine")]
 impl Drawing {
     pub(crate) fn new(el: El, size: [f32; 2], scene: std::rc::Rc<Scene>, style: DiagramStyle) -> Self {
         Self { el, size, surface: style.surface, surface_border: style.surface_border, scene, style }
@@ -318,11 +354,13 @@ impl Drawing {
 
 /// [`render_with_hover`]'s title and drawing alone, laid out and fitted for `style.max_width`
 /// as its card would be.
+#[cfg(feature = "text-engine")]
 pub fn render_drawing(src: &str, style: &DiagramStyle, hover: Hover, color: Color) -> Option<Drawing> {
     try_render_drawing(src, style, hover, color).ok()
 }
 
 /// Like [`render_drawing`], returning a [`MermaidError`] explaining why `src` produced no diagram.
+#[cfg(feature = "text-engine")]
 pub fn try_render_drawing(src: &str, style: &DiagramStyle, hover: Hover, color: Color) -> Result<Drawing, MermaidError> {
     let hover = (hover != Hover::Off).then_some((hover, color));
     let scene = scenes::built(src, style, hover, None).0?;
@@ -334,11 +372,13 @@ pub fn try_render_drawing(src: &str, style: &DiagramStyle, hover: Hover, color: 
 /// border, padding, title, fitted scale/viewBox, paths, and measured `<text>` labels, with no
 /// scripts, images, external fonts, or `url()` references), or `None` when `src` is outside the
 /// supported subset.
+#[cfg(feature = "text-engine")]
 pub fn render_svg(src: &str, style: &DiagramStyle) -> Option<String> {
     try_render_svg(src, style).ok()
 }
 
 /// Like [`render_svg`], returning a [`MermaidError`] explaining why `src` produced no diagram.
+#[cfg(feature = "text-engine")]
 pub fn try_render_svg(src: &str, style: &DiagramStyle) -> Result<String, MermaidError> {
     let scene = scenes::built(src, style, None, None).0?;
     Ok(canvas::svg::render(&scene, style, true))
@@ -346,17 +386,51 @@ pub fn try_render_svg(src: &str, style: &DiagramStyle) -> Result<String, Mermaid
 
 /// Like [`render_svg`], emitting only the title and fitted diagram without the card frame or
 /// card padding.
+#[cfg(feature = "text-engine")]
 pub fn render_svg_bare(src: &str, style: &DiagramStyle) -> Option<String> {
     try_render_svg_bare(src, style).ok()
 }
 
 /// Like [`render_svg_bare`], returning a [`MermaidError`] explaining why `src` produced no
 /// diagram.
+#[cfg(feature = "text-engine")]
 pub fn try_render_svg_bare(src: &str, style: &DiagramStyle) -> Result<String, MermaidError> {
     let scene = scenes::built(src, style, None, None).0?;
     Ok(canvas::svg::render(&scene, style, false))
 }
 
+/// Like [`try_render_svg`], with every text measured and broken into lines by `measure` rather than
+/// Rune's text engine.
+///
+/// ```
+/// use std::{ops::Range, rc::Rc};
+/// use rune_mermaid::{DiagramStyle, Lines, Measure, TextStyle, try_render_svg_with};
+///
+/// struct Fixed;
+/// impl Measure for Fixed {
+///     fn measure(&self, text: &str, _: TextStyle, _: &[(Range<usize>, TextStyle)], _: Option<f32>) -> Lines {
+///         Lines { size: [7.0 * text.chars().count() as f32, 16.0], lines: vec![(0..text.len(), 12.0)] }
+///     }
+/// }
+/// let svg = try_render_svg_with("graph LR\n  A --> B", &DiagramStyle::neutral(false), Rc::new(Fixed));
+/// assert!(svg.is_ok());
+/// ```
+pub fn try_render_svg_with(src: &str, style: &DiagramStyle, measure: Rc<dyn Measure>) -> Result<String, MermaidError> {
+    svg_with(src, style, measure, true)
+}
+
+/// Like [`try_render_svg_with`], without the card frame or card padding.
+pub fn try_render_svg_bare_with(src: &str, style: &DiagramStyle, measure: Rc<dyn Measure>) -> Result<String, MermaidError> {
+    svg_with(src, style, measure, false)
+}
+
+fn svg_with(src: &str, style: &DiagramStyle, measure: Rc<dyn Measure>, framed: bool) -> Result<String, MermaidError> {
+    let draw = || try_scene(src, style, None).map(|scene| canvas::svg::render(&scene, style, framed));
+    // A bug in layout, or in the caller's `measure`, costs the diagram, not the app.
+    measure::with(measure, || std::panic::catch_unwind(std::panic::AssertUnwindSafe(draw))).unwrap_or(Err(MermaidError::InternalError))
+}
+
+#[cfg(feature = "text-engine")]
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     /// Laid out afresh and drawn the frame it mounts.
@@ -367,6 +441,7 @@ enum Mode {
     Growing,
 }
 
+#[cfg(feature = "text-engine")]
 fn render_inner(src: &str, style: &DiagramStyle, hover: Hover, color: Color, mode: Mode) -> Result<El, MermaidError> {
     let hover = (hover != Hover::Off).then_some((hover, color));
     let scene = if mode == Mode::Growing { scenes::growing(src, style, hover) } else { scenes::built(src, style, hover, None).0 };

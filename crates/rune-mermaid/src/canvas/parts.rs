@@ -6,7 +6,9 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
-use rune::{Shape, Transition, canvas};
+use rune::Shape;
+#[cfg(feature = "text-engine")]
+use rune::{Transition, canvas};
 
 use super::{Canvas, Op};
 use crate::layout::draw::Edge;
@@ -32,6 +34,7 @@ impl Kind {
     }
 
     /// How a piece of this kind enters while its diagram streams in.
+    #[cfg(feature = "text-engine")]
     pub(crate) fn enter(self) -> Transition {
         match self {
             Kind::Node => Transition::scale(0.96),
@@ -41,6 +44,7 @@ impl Kind {
     }
 
     /// How a label of this kind enters: an edge's after its line is under way.
+    #[cfg(feature = "text-engine")]
     pub(crate) fn label_enter(self) -> (Transition, f32) {
         match self {
             Kind::Node => (Transition::scale(0.96), 0.0),
@@ -300,6 +304,7 @@ fn piece(
     Some(Piece { key, kind, at: [b[0], b[1]], size, shape, analytic: has_analytic })
 }
 
+#[cfg(feature = "text-engine")]
 impl Piece {
     /// Placed by offset, not layout: a reply's growth row snaps the layout of what it holds,
     /// but an offset still springs, so a piece glides to its new place there too.
