@@ -561,7 +561,7 @@ mod dbus {
     async fn watch(ready: mpsc::SyncSender<()>) {
         let app_owns_prefs = left_to_app();
         let setup = portal::timeout(RPC_TIMEOUT, async {
-            let conn = Connection::session().await.ok()?;
+            let conn = portal::session().await.ok()?;
             let portal = Proxy::new(&conn, DEST, PATH, INTERFACE).await.ok()?;
             // Subscribe first, so a change between the read and the subscription isn't lost.
             let changes = portal.receive_signal("SettingChanged").await.ok()?;

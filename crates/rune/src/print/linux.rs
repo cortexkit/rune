@@ -237,7 +237,7 @@ pub(super) mod live {
         }
 
         async fn run_portal(file: &File, options: &PrintOptions) -> PortalAttempt {
-            let Some(Ok(conn)) = portal::timeout(RPC_TIMEOUT, Connection::session()).await else {
+            let Some(Ok(conn)) = portal::timeout(RPC_TIMEOUT, portal::session()).await else {
                 return PortalAttempt::Fallback;
             };
             portal::register_app_id(&conn).await;

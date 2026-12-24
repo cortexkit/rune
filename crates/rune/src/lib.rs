@@ -244,6 +244,8 @@ pub use platform::idle_inhibit::{
 #[cfg(target_os = "ios")]
 pub use platform::ios;
 pub use platform::languages::system_languages;
+#[cfg(all(target_os = "linux", feature = "dbus"))]
+pub use platform::portal::set_portal_bus;
 #[cfg(target_os = "macos")]
 #[doc(hidden)]
 pub use platform::macos::{appearance as macos_appearance, panel_bridge as macos_panel_bridge};

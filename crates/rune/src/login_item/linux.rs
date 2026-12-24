@@ -500,7 +500,7 @@ pub(super) mod live {
         const RPC_TIMEOUT: Duration = Duration::from_secs(15);
 
         async_io::block_on(async {
-            let conn = match portal::timeout(RPC_TIMEOUT, Connection::session()).await {
+            let conn = match portal::timeout(RPC_TIMEOUT, portal::session()).await {
                 Some(Ok(conn)) => conn,
                 Some(Err(e)) => {
                     return Err(LoginItemError::Unsupported(format!(

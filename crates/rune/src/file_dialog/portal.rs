@@ -102,7 +102,7 @@ async fn run(kind: FileDialogKind, multiple: bool, options: FileDialogOptions, p
         Ok(None)
     }.or(async {
         // No session bus means this desktop cannot supply the portal.
-        Connection::session().await.map(Some).map_err(|_| unavailable())
+        portal::session().await.map(Some).map_err(|_| unavailable())
     })).await {
         Some(Ok(Some(conn))) => conn,
         Some(Ok(None)) => return,

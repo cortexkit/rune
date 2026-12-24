@@ -76,6 +76,7 @@ mod dbus {
     use std::collections::HashMap;
     use std::future::Future;
     use std::pin::{Pin, pin};
+    use std::os::unix::net::UnixStream;
     use std::sync::OnceLock;
     use std::time::Duration;
 
@@ -107,6 +108,39 @@ mod dbus {
         TimedOut,
         Disconnected,
         Cancelled,
+    }
+
+    /// The app's own way to the session bus ([`set_portal_bus`]).
+    static BUS: OnceLock<fn() -> std::io::Result<UnixStream>> = OnceLock::new();
+
+    /// Gets every connection to the XDG desktop portal's session bus from `connect` instead of
+    /// connecting in this process. Call it before the first window; later calls are ignored.
+    /// Linux only.
+    ///
+    /// The portal asks the bus which process made a connection and opens that process's
+    /// `/proc/<pid>/root` to see whether it is sandboxed. Once a process has switched its dumps
+    /// off (`PR_SET_DUMPABLE` 0, so that no other program of the user can read its memory), those
+    /// files belong to root: the portal refuses it with `AccessDenied`, and it gets no file
+    /// dialogs and never hears of the desktop's light or dark look or its text size. Such an app
+    /// can let a small child process with nothing to protect connect to the bus and pass the
+    /// connected socket back. The bus then names the child as the caller, so the child has to
+    /// live as long as the app.
+    ///
+    /// `connect` runs on a background thread and may block for a moment. An `Err` counts as no
+    /// session bus.
+    pub fn set_portal_bus(connect: fn() -> std::io::Result<UnixStream>) {
+        BUS.set(connect).ok();
+    }
+
+    /// A new connection to the session bus for a portal call.
+    pub(crate) async fn session() -> zbus::Result<Connection> {
+        match BUS.get() {
+            Some(connect) => {
+                let stream = connect().map_err(|e| zbus::Error::InputOutput(e.into()))?;
+                zbus::connection::Builder::async_io_unix_stream(stream).build().await
+            }
+            None => Connection::session().await,
+        }
     }
 
     /// Awaits `future`, returning `None` if `limit` elapses first.
@@ -285,7 +319,9 @@ mod dbus {
 }
 
 #[cfg(all(target_os = "linux", feature = "dbus"))]
-pub(crate) use dbus::{DEST, RequestError, RequestTimeouts, is_unavailable, register_app_id, request, spawn, timeout};
+pub use dbus::set_portal_bus;
+#[cfg(all(target_os = "linux", feature = "dbus"))]
+pub(crate) use dbus::{DEST, RequestError, RequestTimeouts, is_unavailable, register_app_id, request, session, spawn, timeout};
 
 #[cfg(test)]
 #[path = "portal_tests.rs"]

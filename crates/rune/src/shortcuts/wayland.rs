@@ -206,7 +206,7 @@ impl Native {
             async_io::block_on(local.run(async {
                 let setup = portal::timeout(RPC_TIMEOUT, Box::pin(async {
                     // No session bus means this desktop cannot supply the portal.
-                    let conn = Connection::session().await.map_err(|_| ShortcutError::Unsupported)?;
+                    let conn = portal::session().await.map_err(|_| ShortcutError::Unsupported)?;
                     portal::register_app_id(&conn).await;
                     let portal = Proxy::new(&conn, DEST, PATH, INTERFACE).await.map_err(dbus_error)?;
                     // Some portal frontends report InvalidArgs rather than UnknownInterface

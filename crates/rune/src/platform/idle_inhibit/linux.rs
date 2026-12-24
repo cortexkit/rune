@@ -168,7 +168,7 @@ mod imp {
 
     async fn ensure_session_conn(session_conn: &mut Option<Connection>) -> Option<&Connection> {
         if session_conn.is_none() {
-            let conn = portal::timeout(RPC_TIMEOUT, Box::pin(Connection::session())).await?.ok()?;
+            let conn = portal::timeout(RPC_TIMEOUT, Box::pin(portal::session())).await?.ok()?;
             Box::pin(portal::register_app_id(&conn)).await;
             *session_conn = Some(conn);
         }
