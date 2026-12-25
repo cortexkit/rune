@@ -103,7 +103,7 @@ pub use dialect::Dialect;
 pub use find::{Case, Rendered, find, find_with, find_with_transform};
 #[cfg(feature = "mermaid")]
 pub use frames::DiagramFrame;
-pub use frames::{CodeFrame, DiffFrame, QuoteFrame};
+pub use frames::{CodeFrame, DiffFrame, QuoteFrame, TableFrame};
 pub use image::{ImageFrame, MissingImage};
 pub use inline_text::{InlineBlockKind, InlineBoxItem, InlineBoxPlacement, InlineDecorations, InlineTextCtx};
 pub use selection::selection_source;
@@ -137,7 +137,7 @@ use cache::{
 pub(super) use frames::CodeWire;
 #[cfg(feature = "mermaid")]
 use frames::FrameWire;
-use frames::{CodeFrameFn, CodeWrapFn, DiffFrameFn, QuoteWire, TaskWire};
+use frames::{CodeFrameFn, CodeWrapFn, DiffFrameFn, QuoteWire, TableFrameFn, TaskWire};
 use task::{TaskPaint, TaskState, active_box, active_mark};
 use parser::{BlockMap, CLOSE, Cut, LINK_CLOSE, PAD, ParsedDoc, Source, SpanMap, parse_doc_with, unpadded_cow};
 #[cfg(test)]
@@ -265,6 +265,7 @@ pub struct Markdown {
     code_frame: Option<CodeFrameFn>,
     code_frame_key: Option<u64>,
     diff_frame: Option<DiffFrameFn>,
+    table_frame: Option<TableFrameFn>,
     code_wrap: Option<CodeWrapFn>,
     code_wrap_key: Option<u64>,
     quote_frame: Option<QuoteWire>,
@@ -316,7 +317,7 @@ impl Markdown {
             diagram_frame: None,
             #[cfg(feature = "mermaid")]
             diagram_frame_key: None,
-            code_frame: None, code_frame_key: None, diff_frame: None, code_wrap: None, code_wrap_key: None, quote_frame: None, link_favicon: None, link_pill: None, emoji: None, images: None, on_image: None, missing_image: MissingImage::Glyph, trailing_last_line: None, justify: false, reveal_lines: None }
+            code_frame: None, code_frame_key: None, diff_frame: None, table_frame: None, code_wrap: None, code_wrap_key: None, quote_frame: None, link_favicon: None, link_pill: None, emoji: None, images: None, on_image: None, missing_image: MissingImage::Glyph, trailing_last_line: None, justify: false, reveal_lines: None }
     }
     /// Highlight UTF-8 byte ranges of the Markdown source string (see [`find`]).
     ///
@@ -510,6 +511,28 @@ impl Markdown {
         /// # ;
         /// ```
         [rc] diff_frame(f: impl Fn(El, &DiffFrame<'_>) -> El + 'static) => diff_frame;
+        /// Draws `f(viewport, frame)` in place of each table's sideways viewport, so an app can put
+        /// a scroll bar of its own on it, let the keyboard reach it or key it. Only tables under
+        /// [`Self::scroll_wide`] have one. It stands inside the table's outline and holds all rows,
+        /// and comes without the bar [`MarkdownStyle::table_scroll_bar`] would put on it.
+        ///
+        /// Put the same elements around the viewport whether or not the table overflows, and change
+        /// only what they do: a table that outgrows its frame while it streams then keeps its place,
+        /// its selection and its motion.
+        ///
+        /// ```
+        /// # use rune_kit_core::{Kit, Markdown, MarkdownStyle, ScrollBar, ScrollBarStyle};
+        /// # let src = "";
+        /// # let kit = Kit::neutral(true);
+        /// let bar = ScrollBarStyle::from_kit(&kit).horizontal().always_visible();
+        /// let view = Markdown::new(src)
+        ///     .scroll_wide(true)
+        ///     .table_frame_with(move |viewport, table| {
+        ///         viewport.focusable(table.overflows).scroll_bar_styled(bar)
+        ///     })
+        ///     .render(&MarkdownStyle::from_kit(&kit).text_width(600.0));
+        /// ```
+        [rc] table_frame_with(f: impl Fn(El, &TableFrame) -> El + 'static) => table_frame;
         /// Wraps long lines in code blocks (`white-space: pre-wrap; overflow-wrap: anywhere`,
         /// overriding [`Self::scroll_wide`] for code blocks) instead of scrolling them sideways
         /// (`false` by default). Wrapped blocks keep per-line shaping (`El::by_line`), syntax
@@ -608,7 +631,7 @@ impl Markdown {
             && self.link_look.is_none() && self.link_help.is_none() && self.link_ring.is_none()
             && self.link_targets.is_none() && self.code_link.is_none() && self.input_transform.is_none()
             && self.text_links.is_none() && self.inline_text.is_none() && self.on_task.is_none() && !(self.selectable && self.copy_source)
-            && self.highlighter.is_builtin() && self.code_frame.is_none() && self.diff_frame.is_none()
+            && self.highlighter.is_builtin() && self.code_frame.is_none() && self.diff_frame.is_none() && self.table_frame.is_none()
             && self.code_wrap.is_none() && self.quote_frame.is_none() && self.link_favicon.is_none() && self.link_pill.is_none()
             && self.emoji.is_none() && self.images.is_none() && self.on_image.is_none()
             && self.trailing_last_line.is_none()
@@ -692,7 +715,7 @@ impl Markdown {
         let r = Renderer {
             trailing_last_line: RefCell::new(self.trailing_last_line.take()),
             cfg: &self, src: src_ref, s: style, sources,
-            next_source: Cell::new(0), next_diff: Cell::new(0),
+            next_source: Cell::new(0), next_diff: Cell::new(0), next_table: Cell::new(0),
             tasks, next_task: Cell::new(0),
             current_block_key: RefCell::new("b0".into()), current_top_block: Cell::new(0),
             doc_id, code_frame, flow: Cell::default(), settled_greedy_tail,

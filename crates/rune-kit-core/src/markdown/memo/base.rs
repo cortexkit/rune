@@ -45,7 +45,7 @@ pub(in crate::markdown) fn with_renderer<R>(r: &Renderer<'_>, f: impl FnOnce() -
 /// to compile here until it is either hashed in the base or guarded per block/link below.
 fn compute_base(r: &Renderer<'_>) -> (u64, u64) {
     let Renderer {
-        cfg, src: _, s, sources: _, next_source: _, next_diff: _, tasks: _, next_task: _,
+        cfg, src: _, s, sources: _, next_source: _, next_diff: _, next_table: _, tasks: _, next_task: _,
         current_block_key: _, current_top_block: _, doc_id: _, code_frame: _, trailing_last_line: _, flow: _,
         settled_greedy_tail: _,
     } = r;
@@ -58,7 +58,7 @@ fn compute_base(r: &Renderer<'_>) -> (u64, u64) {
         diagram_frame: _,
         #[cfg(feature = "mermaid")]
         diagram_frame_key: _,
-        code_frame: _, code_frame_key: _, diff_frame: _, code_wrap: _, code_wrap_key: _,
+        code_frame: _, code_frame_key: _, diff_frame: _, table_frame: _, code_wrap: _, code_wrap_key: _,
         quote_frame: _, link_favicon: _, link_pill: _, emoji: _, images: _, on_image: _, missing_image,
         trailing_last_line: _, justify, reveal_lines,
     } = *cfg;

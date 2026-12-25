@@ -138,6 +138,11 @@ impl PreRow {
 }
 
 impl PreItem {
+    /// Whether one of the item's blocks is a table or holds one.
+    pub(super) fn has_table(&self) -> bool {
+        self.inner.iter().any(|b| b.has_table())
+    }
+
     fn new(
         digest: (u64, u64),
         flags: u8,
@@ -252,6 +257,11 @@ impl PreBlock {
             Some(PreBlockExtra::Table(t)) => Some(t),
             _ => None,
         }
+    }
+
+    /// Whether the block is a table or holds one, in a list or a quote.
+    pub(super) fn has_table(&self) -> bool {
+        self.table().is_some() || self.inner().iter().any(|b| b.has_table()) || self.items().iter().any(PreItem::has_table)
     }
 
     #[inline]

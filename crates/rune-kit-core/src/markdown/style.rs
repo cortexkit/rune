@@ -71,7 +71,7 @@ pub struct MarkdownStyle {
     /// Cell padding (x, y), and whether the first column has none on its left.
     pub(super) table_pad: [f32; 2],
     pub(super) table_flush_left: bool,
-    pub(super) table_frame: Option<TableFrame>,
+    pub(super) table_frame: Option<TableFramePaint>,
     pub(super) table_body: Option<TableBody>,
     /// Header cell padding (x, y) when it differs from the body's.
     pub(super) table_head_pad: Option<[f32; 2]>,
@@ -140,7 +140,7 @@ pub(super) struct ShellLook {
 
 /// A table's rounded frame (see [`MarkdownStyle::table_frame`]).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct TableFrame {
+pub(super) struct TableFramePaint {
     pub(super) fill: Color,
     pub(super) ring: Color,
     pub(super) pad: f32,

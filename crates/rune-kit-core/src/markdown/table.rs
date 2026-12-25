@@ -2,10 +2,12 @@
 //! flex growth so every row's cells line up without a grid.
 
 use super::*;
-use super::style::{TableBody, TableFrame};
+use super::style::{TableBody, TableFramePaint};
 
 #[cfg(test)]
 mod card_tests;
+#[cfg(test)]
+mod frame_tests;
 mod measure;
 #[cfg(test)]
 mod motion_tests;
@@ -186,7 +188,7 @@ impl MarkdownStyle {
     /// A rounded frame around the table in place of the outline: filled `fill`, with a
     /// half-point `ring` drawn inside its edge and `pad` points between the edge and the rows.
     pub fn table_frame(mut self, fill: Color, ring: Color, pad: f32) -> Self {
-        self.table_frame = Some(TableFrame { fill, ring, pad: pts(pad) });
+        self.table_frame = Some(TableFramePaint { fill, ring, pad: pts(pad) });
         self
     }
     /// The body rows on a card of their own inside the frame: filled `fill`, rounded `radius`,
@@ -293,6 +295,8 @@ impl Renderer<'_> {
 
     pub(super) fn table(&self, t: &Table, pre: Option<&super::memo::PreTable>, head_maps: &[SpanMap], row_maps: &[Vec<SpanMap>], top_level: bool) -> El {
         let s = &self.s;
+        let index = self.next_table.get();
+        self.next_table.set(index + 1);
         // Only a top-level table under a prose measure centres and breaks out; one in a quote or
         // list stays flush at its indent, inside the measure that caps its container.
         let center = top_level && s.prose_center && s.prose_width.is_some();
@@ -509,7 +513,7 @@ impl Renderer<'_> {
             // Centred, the frame and its scroll viewport are only as wide as the table, so they
             // sit in the middle of the column; wider than the column, the viewport keeps the
             // column's width and the rows scroll inside it.
-            return self.wide_frame(decor, frame.w(rows_w), over, center.then_some(card), viewport_corners, live_cols);
+            return self.wide_frame(index, decor, frame.w(rows_w), over, center.then_some(card), viewport_corners, live_cols);
         }
         let card = total + 2.0 * inset;
         let prose_cap = s.prose_width.filter(|_| center).map(|pw| if s.table_full_width { card.max(pw) } else { card });
@@ -529,7 +533,8 @@ impl Renderer<'_> {
             if s.table_fade > 0.0 {
                 viewport = viewport.scroll_edge_fade(s.table_fade);
             }
-            return table_root_motion(viewport, live_cols).child(col_motion(frame, live_cols));
+            let viewport = viewport.child(col_motion(frame, live_cols));
+            return table_root_motion(self.framed_viewport(viewport, index, false), live_cols);
         }
         if let Some(cap) = prose_cap {
             frame = frame.max_w(cap).self_center();
@@ -537,9 +542,19 @@ impl Renderer<'_> {
         table_root_motion(frame, live_cols)
     }
 
+    /// Hands the sideways viewport of table `index` to [`Markdown::table_frame_with`], if it's set.
+    fn framed_viewport(&self, viewport: El, index: usize, overflows: bool) -> El {
+        match &self.table_frame {
+            Some(f) => f(viewport, &TableFrame { index, overflows }),
+            None => viewport,
+        }
+    }
+
     /// `rows`, a table sized to the text width, scrolling sideways in `decor` when `over` it, with
-    /// a floating overlay scroll bar over its bottom edge that adds zero layout height.
-    fn wide_frame(&self, decor: El, rows: El, over: bool, cap: Option<f32>, corners: [f32; 4], live_cols: bool) -> El {
+    /// a floating overlay scroll bar over its bottom edge that adds zero layout height, or what
+    /// [`Markdown::table_frame_with`] puts around the viewport in its place.
+    #[allow(clippy::too_many_arguments)]
+    fn wide_frame(&self, index: usize, decor: El, rows: El, over: bool, cap: Option<f32>, corners: [f32; 4], live_cols: bool) -> El {
         let decor = match cap {
             Some(cap) => decor.max_w(cap).self_center(),
             None => decor,
@@ -554,6 +569,9 @@ impl Renderer<'_> {
         }
         let viewport = col_motion(viewport, live_cols).child(col_motion(rows, live_cols));
         let decor = table_root_motion(decor, live_cols);
+        if self.table_frame.is_some() {
+            return decor.child(self.framed_viewport(viewport, index, over));
+        }
         // Keep the `scroll-scroll-area` wrapper in place whenever a scroll bar is configured so
         // crossing `over` (`false -> true`) mid-stream preserves every descendant's key path,
         // active column springs, reveal tracks and text selection without mounting a bar on fitting

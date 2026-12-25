@@ -30,6 +30,9 @@ pub(super) struct Renderer<'a> {
     pub(super) next_source: Cell<usize>,
     /// The next diff fence index, advanced at each [`Block::Diff`] in document order.
     pub(super) next_diff: Cell<usize>,
+    /// The next table index, advanced at each [`Block::Table`] in document order. Only right while
+    /// [`Markdown::table_frame_with`] keeps every block with a table out of the memo.
+    pub(super) next_table: Cell<usize>,
     pub(super) tasks: Rc<Vec<Option<(TaskState, usize)>>>,
     /// The next of `tasks`, advanced at each list item in document order.
     pub(super) next_task: Cell<usize>,
@@ -251,6 +254,7 @@ pub(super) fn test_renderer<'a>(
         sources,
         next_source: Cell::new(0),
         next_diff: Cell::new(0),
+        next_table: Cell::new(0),
         tasks,
         next_task: Cell::new(0),
         current_block_key: RefCell::new("b0".into()),

@@ -29,6 +29,7 @@ const CHUNK_TASK: u8 = 1 << 2;
 const CHUNK_LINK: u8 = 1 << 3;
 const CHUNK_DEEP_TAIL: u8 = 1 << 4;
 const CHUNK_ENDS_HEADING: u8 = 1 << 5;
+const CHUNK_TABLE: u8 = 1 << 6;
 
 const LEAF_MEMO_TAG: u8 = 7;
 const GROUP_MEMO_TAG: u8 = 8;
@@ -172,6 +173,9 @@ fn summarize_leaf(
         flags |= pb.flags;
         if !pb.links().is_empty() {
             meta_flags |= CHUNK_LINK;
+        }
+        if pb.has_table() {
+            meta_flags |= CHUNK_TABLE;
         }
         if matches!(maps.get(k), Some(BlockMap::DeepTail { .. })) {
             meta_flags |= CHUNK_DEEP_TAIL;
@@ -347,6 +351,9 @@ impl Renderer<'_> {
             return None;
         }
         if self.code_link.is_some() && summary.flags & memo::HAS_INLINE_CODE != 0 {
+            return None;
+        }
+        if self.table_frame.is_some() && summary.meta_flags & CHUNK_TABLE != 0 {
             return None;
         }
         let has_link = summary.meta_flags & CHUNK_LINK != 0;

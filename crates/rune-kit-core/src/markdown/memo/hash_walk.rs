@@ -227,7 +227,7 @@ impl Renderer<'_> {
                         }
                     }
                     (Block::Table(t), _) => {
-                        if t.open && self.streaming { return false; }
+                        if self.table_frame.is_some() || t.open && self.streaming { return false; }
                         (10u8, t.open, t.align.len(), t.head.len(), t.rows.len()).hash(h);
                         for a in &t.align { hash_align(*a, h); }
                         if !t.head.iter().all(|c| self.hash_inline_direct(c, h))
@@ -250,6 +250,7 @@ impl Renderer<'_> {
         self.settled_common_digest(
             |h| (1u8, self.base_hash(), key, top.to_bits(), dir, cap_prose).hash(h),
             |h| match pre.filter(|p| self.can_use_pre(p.flags, p.links())) {
+                Some(p) if self.table_frame.is_some() && p.has_table() => false,
                 Some(p) => self.hash_pre_content(p.digest, p.flags, p.links(), h),
                 None => self.hash_block_direct(b, Some(map), h),
             },
@@ -266,6 +267,7 @@ impl Renderer<'_> {
         self.settled_common_digest(
             |h| (2u8, self.base_hash()).hash(h),
             |h| match pre.filter(|p| self.can_use_pre(p.flags, p.links())) {
+                Some(p) if self.table_frame.is_some() && p.has_table() => false,
                 Some(p) => self.hash_pre_content(p.digest, p.flags, p.links(), h),
                 None => {
                     item.len().hash(h);

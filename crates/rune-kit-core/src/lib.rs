@@ -196,7 +196,7 @@ pub use markdown::DiagramFrame;
 pub use markdown::{
     Case, CodeFrame, DiffFrame, Highlight, ImageFrame, InlineBlockKind, InlineBoxItem, InlineBoxPlacement,
     InlineDecorations, InlineTextCtx, InputEdit, InputTransform, Markdown, MarkdownStyle, MissingImage, QuoteFrame,
-    TableShrink, TaskActiveMark, TextLink,
+    TableFrame, TableShrink, TaskActiveMark, TextLink,
 };
 #[cfg(feature = "studio")]
 pub use media_viewer::{

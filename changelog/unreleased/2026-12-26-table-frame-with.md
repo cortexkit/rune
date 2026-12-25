@@ -1,0 +1,1 @@
+- `Markdown::table_frame_with(|viewport, table| ..)`: under `scroll_wide`, an app draws what it likes around each table's sideways viewport, inside the table's outline: a scroll bar that always shows, a place in the keyboard's order, a key. `TableFrame` gives the table's number in the document and whether it overflows.

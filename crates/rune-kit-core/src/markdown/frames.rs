@@ -1,5 +1,5 @@
-//! Public frame wrappers ([`QuoteFrame`], [`CodeFrame`], [`DiffFrame`], and `DiagramFrame`) and
-//! internal callback wire types for [`super::Markdown`].
+//! Public frame wrappers ([`QuoteFrame`], [`CodeFrame`], [`DiffFrame`], [`TableFrame`], and
+//! `DiagramFrame`) and internal callback wire types for [`super::Markdown`].
 
 use std::rc::Rc;
 
@@ -12,6 +12,7 @@ pub(super) type TaskWire = Rc<dyn Fn(El, Rc<str>, usize, bool) -> El>;
 pub(super) type FrameWire = Rc<dyn Fn(El, &DiagramFrame<'_>) -> El>;
 pub(super) type CodeFrameFn = Rc<dyn Fn(El, &CodeFrame<'_>) -> El>;
 pub(super) type DiffFrameFn = Rc<dyn Fn(El, &DiffFrame<'_>) -> El>;
+pub(super) type TableFrameFn = Rc<dyn Fn(El, &TableFrame) -> El>;
 pub(super) type CodeWrapFn = Rc<dyn Fn(usize, &str) -> bool>;
 pub(super) type QuoteWire = Rc<dyn Fn(El, &QuoteFrame<'_>) -> El>;
 
@@ -91,6 +92,19 @@ pub struct DiffFrame<'a> {
     pub source: &'a str,
     /// The fence is still arriving (its closing fence has not arrived yet).
     pub open: bool,
+}
+
+/// A table [`Markdown::table_frame_with`](super::Markdown::table_frame_with) is wrapping.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct TableFrame {
+    /// Its place among the document's tables, counted from 0, those in lists and quotes
+    /// included. A stream only adds tables after it, so this stays put while the reply arrives.
+    pub index: usize,
+    /// Whether the columns at their narrowest are together wider than the table's frame, so the
+    /// viewport has something to scroll to. Always `false` when the text's width isn't known
+    /// ([`MarkdownStyle::text_width`](super::MarkdownStyle::text_width)).
+    pub overflows: bool,
 }
 
 /// A diagram [`Markdown::diagram_frame`](super::Markdown::diagram_frame) is wrapping.
