@@ -53,6 +53,21 @@ pub(crate) fn decode_ico(
     bytes: &[u8],
     limits: ImageLimits,
 ) -> Result<(u32, u32, Vec<u8>, ColorGamut), ImageError> {
+    decode_ico_select(bytes, limits, None)
+}
+
+/// Decodes the ICO frame at `size`, preferring the nearest larger frame when no exact one
+/// exists, or the largest smaller frame when none can be scaled down.
+#[doc(hidden)]
+pub fn decode_ico_at_size(bytes: &[u8], limits: ImageLimits, size: u32) -> Result<(u32, u32, Vec<u8>, ColorGamut), ImageError> {
+    decode_ico_select(bytes, limits, Some(size))
+}
+
+fn decode_ico_select(
+    bytes: &[u8],
+    limits: ImageLimits,
+    size: Option<u32>,
+) -> Result<(u32, u32, Vec<u8>, ColorGamut), ImageError> {
     if bytes.len() < 6
         || bytes[0] != 0
         || bytes[1] != 0
@@ -74,6 +89,11 @@ pub(crate) fn decode_ico(
     }
 
     let mut best: Option<DirEntry> = None;
+    let rank = |entry: DirEntry, size: u32| {
+        let w = entry.real_width();
+        let h = entry.real_height();
+        (w.min(h) < size, w.min(h).abs_diff(size), w.max(h).abs_diff(size), std::cmp::Reverse(entry.bits_per_pixel))
+    };
     for e in bytes[6..dir_end].as_chunks::<16>().0 {
         let planes = u16::from_le_bytes([e[4], e[5]]);
         let bpp = u16::from_le_bytes([e[6], e[7]]);
@@ -89,7 +109,10 @@ pub(crate) fn decode_ico(
             image_length,
             image_offset,
         };
-        if best.is_none_or(|b| entry.score() > b.score()) {
+        if size.is_some() && (image_length == 0 || image_offset < dir_end || image_length > bytes.len().saturating_sub(image_offset)) {
+            return Err(invalid("ICO entry payload out of bounds"));
+        }
+        if best.is_none_or(|b| size.map_or_else(|| entry.score() > b.score(), |size| rank(entry, size) < rank(b, size))) {
             best = Some(entry);
         }
     }

@@ -120,16 +120,14 @@ pub fn set_app_icon_choice(icon: AppIcon) -> Result<(), String> {
             }
             #[cfg(feature = "png")]
             AppIcon::Image(bytes) => {
-                let (w, h, rgba) = decode_icon_rgba(&bytes)?;
-                let (small, big) = resize::resize_icon_pair(w, h, &rgba, SMALL, BIG);
+                let (small, big) = decode_windows_icon_pair(&bytes)?;
                 let prev = WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).replace(WindowsIcon::Pixels { small, big });
                 drop(prev);
             }
             #[cfg(feature = "png")]
             AppIcon::Pair { light, dark } => {
-                decode_icon_rgba(&dark)?;
-                let (w, h, rgba) = decode_icon_rgba(&light)?;
-                let (small, big) = resize::resize_icon_pair(w, h, &rgba, SMALL, BIG);
+                decode_windows_icon_pair(&dark)?;
+                let (small, big) = decode_windows_icon_pair(&light)?;
                 let prev = WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).replace(WindowsIcon::Pixels { small, big });
                 drop(prev);
             }
@@ -173,6 +171,21 @@ pub fn set_app_icon_choice(icon: AppIcon) -> Result<(), String> {
     let _ = icon;
     #[allow(unreachable_code)]
     Ok(())
+}
+
+#[cfg(all(feature = "png", target_os = "windows"))]
+fn decode_windows_icon_pair(bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String> {
+    #[cfg(feature = "ico")]
+    if bytes.starts_with(&[0, 0, 1, 0]) {
+        let at = |size| {
+            let (w, h, rgba, _) = crate::image::decode_ico_at_size(bytes, crate::image::ImageLimits::new(), size)
+                .map_err(|e| icon_err(&e))?;
+            Ok::<_, String>(resize::resize_icon_rgba(w, h, &rgba, size, size))
+        };
+        return Ok((at(SMALL)?, at(BIG)?));
+    }
+    let (w, h, rgba) = decode_icon_rgba(bytes)?;
+    Ok(resize::resize_icon_pair(w, h, &rgba, SMALL, BIG))
 }
 
 /// Decodes app-icon bytes into straight-alpha sRGB RGBA8 directly through `rune_image` (PNG via

@@ -95,6 +95,32 @@ fn ico_decodes_png_embedded_entry_and_roundtrips_through_decode() {
 }
 
 #[test]
+fn ico_uses_exact_artwork_or_the_nearest_larger_entry_for_each_size() {
+    let rust = [200, 80, 30, 255];
+    let gold = [255, 180, 0, 255];
+    let blue = [40, 120, 220, 255];
+    let png = |size, rgba: [u8; 4]| rune_codecs::png::encode_rgba8(size, size, &rgba.repeat((size * size) as usize)).unwrap();
+    let a = png(32, rust);
+    let b = png(256, blue);
+    let c = png(16, gold);
+    let exact = build_ico(&[(0, 0, 32, &b), (16, 16, 32, &c), (32, 32, 32, &a)]);
+    let assert_pair = |ico: &[u8], small, big| {
+        for (requested, (expected, color)) in [(32, (small, rust)), (256, (big, blue))] {
+            let (w, h, rgba, _) = super::decode_ico_at_size(ico, ImageLimits::new(), requested).unwrap();
+            assert_eq!((w, h, &rgba[..4]), (expected, expected, color.as_slice()));
+        }
+    };
+    assert_pair(&exact, 32, 256);
+
+    let a = png(48, rust);
+    let b = png(128, blue);
+    let nearest = build_ico(&[(128, 128, 32, &b), (48, 48, 32, &a), (16, 16, 32, &c)]);
+    assert_pair(&nearest, 48, 128);
+    let truncated = &nearest[..nearest.len() - 1];
+    assert!(super::decode_ico_at_size(truncated, ImageLimits::new(), 32).is_err());
+}
+
+#[test]
 fn ico_rejects_malformed_truncated_and_out_of_bounds_entries() {
     assert!(decode_ico(b"", ImageLimits::new()).is_err());
     assert!(decode_ico(&[0, 0, 1, 0, 0, 0], ImageLimits::new()).is_err()); // 0 entries

@@ -327,7 +327,7 @@ webp = ["rune-image?/webp"]
 bmp = ["rune-image?/bmp"]
 # Native ICO/CUR decoding (`image/ico`). Off on native targets, ICO/CUR bytes resolve to
 # `Image::error` naming `ico`. No effect on web, where the browser decodes ICO/CUR.
-ico = ["rune-image?/ico"]
+ico = ["rune-image?/ico", "rune-host?/ico"]
 # Embedded RGB/Gray ICC v2/v4 colour-profile classification and conversion to sRGB via Rune's
 # first-party pure-Rust ICC engine (zero external CMS dependencies). Pure-Rust PNG3 `cICP` and
 # HEIF `nclx` gamut tagging stay enabled even when `icc` is off.

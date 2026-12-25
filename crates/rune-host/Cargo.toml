@@ -76,6 +76,7 @@ metal-backend = ["rune-gpu/metal-backend", "rune-media-surface?/metal-backend", 
 native-file-dialog = ["desktop-shell", "dbus", "rune-el/native-file-dialog"]
 partial-damage = ["rune-render-core/partial-damage"]
 png = ["text-full", "dep:rune-codecs", "rune-image/png", "rune-text/png", "rune-transfer/png"]
+ico = ["rune-image/ico"]
 retained-paint = ["rune-runtime/retained-paint"]
 svg-text = ["rune-image/svg-text"]
 test-gpu-noop = ["rune-gpu/test-gpu-noop", "rune-render-core/test-gpu-noop", "rune-render-fx?/test-gpu-noop"]

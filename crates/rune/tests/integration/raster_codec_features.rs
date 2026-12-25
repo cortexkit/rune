@@ -50,12 +50,16 @@ fn raster_codec_features_are_default_on_and_opt_out_cleanly_across_manifests() {
         !rune_manifest.contains("dep:image"),
         "rune manifest must not reintroduce optional dep:image"
     );
-    for feat in ["jpeg", "gif", "webp", "bmp", "ico", "icc"] {
+    for feat in ["jpeg", "gif", "webp", "bmp", "icc"] {
         assert!(
             rune_manifest.contains(&format!(r#"{feat} = ["rune-image?/{feat}"]"#)),
             "rune `{feat}` feature must forward to `rune-image?/{feat}`"
         );
     }
+    assert!(
+        rune_manifest.contains(r#"ico = ["rune-image?/ico", "rune-host?/ico"]"#),
+        "rune `ico` must enable decoding for both images and native window icons"
+    );
     assert!(
         !rune_default.contains(r#""jpeg-encode""#),
         "rune default must not enable opt-in `jpeg-encode`: {rune_default}"

@@ -93,6 +93,9 @@ mod icc_tests;
 mod icc_engine_tests;
 #[cfg(all(not(all(target_arch = "wasm32", target_os = "unknown")), feature = "ico"))]
 mod ico;
+#[cfg(feature = "ico")]
+#[doc(hidden)]
+pub use ico::decode_ico_at_size;
 #[cfg(test)]
 mod codec_feature_tests;
 #[cfg(feature = "runtime")]
