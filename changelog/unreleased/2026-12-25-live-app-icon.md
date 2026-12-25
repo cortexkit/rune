@@ -1,0 +1,1 @@
+- On Windows and X11, changing the app icon now updates open windows as well as future ones. This also works on Wayland compositors that support `xdg-toplevel-icon-v1`. On Windows, ICO files can supply separate title-bar and taskbar artwork.

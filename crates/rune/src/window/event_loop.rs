@@ -269,6 +269,13 @@ fn run_configured(factory: Factory, args: Args, config: LaunchConfig) -> Result<
     #[cfg(target_os = "macos")]
     crate::platform::app_icon::launched();
     let proxy = event_loop.create_proxy();
+    #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    let _icon_wake = {
+        let proxy = proxy.clone();
+        crate::platform::app_icon::desktop::install_wake(std::sync::Arc::new(move || {
+            proxy.send_event(WakeEvent::AppIcon).ok();
+        }))
+    };
     let turn = proxy.clone();
     crate::popup_menu::start(std::sync::Arc::new(move || {
         // Coalesce pending turns while a modal loop's timer fires so at most one `WakeEvent::Turn`

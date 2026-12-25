@@ -298,6 +298,14 @@ impl ApplicationHandler<WakeEvent> for Windows {
                     }
                     return;
                 }
+                #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+                WakeEvent::AppIcon => {
+                    let icons = crate::platform::app_icon::desktop::WindowIcons::current().unwrap_or_default();
+                    for window in this.hosts.iter().flatten().filter_map(|host| host.app_icon_window()) {
+                        icons.apply(window);
+                    }
+                    return;
+                }
                 WakeEvent::LayerPending => {
                     let _ = wayland_wake::step(&mut this.wayland_wake, wayland_wake::Event::WakeReceived);
                     return;

@@ -2878,7 +2878,7 @@ index 6d29a5a..656d12e 100644
          window_state.set_title(attributes.title);
  
 +        // Set the window icon before the first commit.
-+        window_state.set_window_icon(attributes.window_icon.map(|icon| icon.inner));
++        window_state.set_window_icon(attributes.window_icon.map(|icon| icon.inner), false);
 +
          // Set the min and max sizes. We must set the hints upon creating a window, so
          // we use the default `1.` scaling...
@@ -2928,7 +2928,7 @@ index 6d29a5a..656d12e 100644
      #[inline]
 -    pub(crate) fn set_window_icon(&self, _window_icon: Option<PlatformIcon>) {}
 +    pub(crate) fn set_window_icon(&self, window_icon: Option<PlatformIcon>) {
-+        self.window_state.lock().unwrap().set_window_icon(window_icon);
++        self.window_state.lock().unwrap().set_window_icon(window_icon, true);
 +    }
  
      #[inline]
@@ -3376,12 +3376,12 @@ index 1ef7a06..34c66c7 100644
      }
  
      /// Set the visibility state of the cursor.
-@@ -1117,6 +1294,41 @@ impl WindowState {
+@@ -1117,6 +1294,46 @@ impl WindowState {
          self.title = title;
      }
  
 +    /// Set the window's icon through `xdg_toplevel_icon_v1`, when the compositor has it.
-+    pub(crate) fn set_window_icon(&mut self, window_icon: Option<PlatformIcon>) {
++    pub(crate) fn set_window_icon(&mut self, window_icon: Option<PlatformIcon>, commit: bool) {
 +        let Some(manager) = self.xdg_toplevel_icon_manager.as_ref() else {
 +            if window_icon.is_some() {
 +                info!("`xdg_toplevel_icon_manager_v1` is not supported");
@@ -3413,12 +3413,17 @@ index 1ef7a06..34c66c7 100644
 +        if let Some(xdg_toplevel_icon) = xdg_toplevel_icon {
 +            xdg_toplevel_icon.destroy();
 +        }
++
++        // The icon is double-buffered. An idle window may not commit another frame on its own.
++        if commit {
++            self.window.commit();
++        }
 +    }
 +
      /// Mark the window as transparent.
      #[inline]
      pub fn set_transparent(&mut self, transparent: bool) {
-@@ -1218,3 +1430,159 @@ fn into_sctk_adwaita_config(theme: Option<Theme>) -> sctk_adwaita::FrameConfig {
+@@ -1218,3 +1435,159 @@ fn into_sctk_adwaita_config(theme: Option<Theme>) -> sctk_adwaita::FrameConfig {
          None => sctk_adwaita::FrameConfig::auto(),
      }
  }
@@ -11716,3 +11721,16 @@ index 0866c2ab3..6b0141145 100644
      /// Set the last witnessed timestamp.
      #[inline]
      pub fn set_timestamp(&self, timestamp: u32) {
+diff --git a/src/window.rs b/src/window.rs
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -1197,7 +1197,8 @@ impl Window {
+     ///
+     /// ## Platform-specific
+     ///
+-    /// - **iOS / Android / Web / Wayland / macOS / Orbital:** Unsupported.
++    /// - **iOS / Android / Web / macOS / Orbital:** Unsupported.
++    /// - **Wayland:** Requires compositor support for `xdg-toplevel-icon-v1`.
+     ///
+     /// - **Windows:** Sets `ICON_SMALL`. The base size for a window icon is 16x16, but it's
+     ///   recommended to account for screen scaling and pick a multiple of that, i.e. 32x32.

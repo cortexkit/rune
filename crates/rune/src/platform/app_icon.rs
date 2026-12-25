@@ -62,11 +62,11 @@ static LAUNCHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 /// - **macOS:** `bytes` is an `.icns`, PNG, TIFF or anything else `NSImage` reads, shown as the
 ///   Dock and app-switcher icon. Before `run`, Rune sets it once the app finishes launching; a
 ///   later call replaces it. (`AppHandle::set_dock_icon` shows or hides the Dock icon instead.)
-/// - **Windows:** `bytes` is a PNG or JPEG, best square and 256 px or more. Each window opened
-///   after the call shows it in its title bar, on the taskbar and in Alt+Tab, so call it before
-///   `run`.
-/// - **Linux:** `bytes` is a PNG or JPEG, best square and 256 px or more. Each window opened
-///   after the call carries it, so call it before `run`: on Wayland through
+/// - **Windows:** `bytes` is a PNG, JPEG or ICO. Use a square image of at least 256 px, or an
+///   ICO with 32 px and 256 px images for the small and large icons. Open and future windows
+///   show it in their title bars, on the taskbar and in Alt+Tab.
+/// - **Linux:** `bytes` is a PNG or JPEG, best square and 256 px or more. Open and future
+///   windows carry it: on Wayland through
 ///   `xdg-toplevel-icon-v1` where the compositor has it (KWin, Labwc, Muffin; elsewhere the
 ///   compositor keeps using the desktop entry), on X11 as `_NET_WM_ICON`. Either way the window
 ///   shows it in title bars and window switchers when no desktop entry matches the app id.
@@ -85,11 +85,11 @@ pub fn set_app_icon(bytes: impl Into<Vec<u8>>) -> Result<(), String> {
 ///   `effectiveAppearance`, with or without a window open, so an app that forces Light or Dark
 ///   gets the matching side. Finder's icon for the bundle doesn't change.
 /// - **Windows:** as [`set_app_icon`] for `Image`. `Pair` checks both images and shows `light`
-///   (Rune doesn't follow the taskbar's theme). `Bundle` drops the image for windows opened
-///   afterwards: they show the icon resource given to `set_app_icon_resource` if the app gave
+///   (Rune doesn't follow the taskbar's theme). `Bundle` restores the icon resource given to
+///   `set_app_icon_resource` for open and future windows if the app gave
 ///   one, else Windows' default window icon (Rune doesn't load the executable's icon by itself).
 /// - **Linux:** as [`set_app_icon`] for `Image`. `Pair` checks both images and shows `light`.
-///   `Bundle` drops the image, so windows opened afterwards carry none and the compositor or
+///   `Bundle` clears the icon from open and future windows so the compositor or
 ///   window manager finds one through the app's desktop entry.
 /// - Does nothing elsewhere.
 pub fn set_app_icon_choice(icon: AppIcon) -> Result<(), String> {
@@ -109,46 +109,34 @@ pub fn set_app_icon_choice(icon: AppIcon) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        let bytes = match icon {
+        let next = match icon {
             AppIcon::Bundle => {
                 let resource = *RESOURCE.lock().unwrap_or_else(|e| e.into_inner());
-                let prev = std::mem::replace(
-                    &mut *WINDOWS.lock().unwrap_or_else(|e| e.into_inner()),
-                    resource.map(WindowsIcon::Resource),
-                );
-                drop(prev);
-                return Ok(());
+                resource.map(WindowsIcon::Resource)
             }
-            AppIcon::Image(bytes) => bytes,
+            AppIcon::Image(bytes) => Some(windows_pixels(&bytes)?),
             AppIcon::Pair { light, dark } => {
-                image::load_from_memory(&dark).map_err(|e| icon_err(&e))?;
-                light
+                windows_images(&dark)?;
+                Some(windows_pixels(&light)?)
             }
         };
-        let image = image::load_from_memory(&bytes).map_err(|e| icon_err(&e))?.into_rgba8();
-        let (w, h) = image.dimensions();
-        let (small, big) = resize::resize_icon_pair(w, h, image.as_raw(), SMALL, BIG);
-        let prev = WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).replace(WindowsIcon::Pixels { small, big });
+        let prev = std::mem::replace(&mut *WINDOWS.lock().unwrap_or_else(|e| e.into_inner()), next);
         drop(prev);
+        desktop::wake();
     }
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
-        let bytes = match icon {
-            AppIcon::Bundle => {
-                let prev = LINUX.lock().unwrap_or_else(|e| e.into_inner()).take();
-                drop(prev);
-                return Ok(());
-            }
-            AppIcon::Image(bytes) => bytes,
+        let next = match icon {
+            AppIcon::Bundle => None,
+            AppIcon::Image(bytes) => Some(linux_pixels(&bytes)?),
             AppIcon::Pair { light, dark } => {
                 image::load_from_memory(&dark).map_err(|e| icon_err(&e))?;
-                light
+                Some(linux_pixels(&light)?)
             }
         };
-        let image = image::load_from_memory(&bytes).map_err(|e| icon_err(&e))?.into_rgba8();
-        let pixels = linux_pixels(&image);
-        let prev = LINUX.lock().unwrap_or_else(|e| e.into_inner()).replace(pixels);
+        let prev = std::mem::replace(&mut *LINUX.lock().unwrap_or_else(|e| e.into_inner()), next);
         drop(prev);
+        desktop::wake();
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
     let _ = icon;
@@ -202,21 +190,28 @@ const BIG: u32 = 256;
 #[cfg(target_os = "windows")]
 const BIG_RESOURCE: u32 = 128;
 
-/// Windows: `attrs` with the app's icon, once `set_app_icon` has one.
 #[cfg(target_os = "windows")]
-pub(crate) fn with_icon(attrs: winit::window::WindowAttributes) -> winit::window::WindowAttributes {
-    use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
-    use winit::window::Icon;
-    let icon = WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let (small, big) = match icon {
-        None => return attrs,
-        Some(WindowsIcon::Pixels { small, big }) => (Icon::from_rgba(small, SMALL, SMALL).ok(), Icon::from_rgba(big, BIG, BIG).ok()),
-        Some(WindowsIcon::Resource(id)) => {
-            let at = |px: u32| Icon::from_resource(id, Some(winit::dpi::PhysicalSize::new(px, px))).ok();
-            (at(SMALL), at(BIG_RESOURCE))
-        }
+fn windows_pixels(bytes: &[u8]) -> Result<WindowsIcon, String> {
+    let (a, b) = windows_images(bytes)?;
+    let (small, big) = if let Some(b) = b {
+        (
+            resize::resize_icon_rgba(a.width(), a.height(), a.as_raw(), SMALL, SMALL),
+            resize::resize_icon_rgba(b.width(), b.height(), b.as_raw(), BIG, BIG),
+        )
+    } else {
+        resize::resize_icon_pair(a.width(), a.height(), a.as_raw(), SMALL, BIG)
     };
-    attrs.with_window_icon(small).with_taskbar_icon(big)
+    Ok(WindowsIcon::Pixels { small, big })
+}
+
+#[cfg(target_os = "windows")]
+fn windows_images(bytes: &[u8]) -> Result<(image::RgbaImage, Option<image::RgbaImage>), String> {
+    if bytes.starts_with(&ico::SIGNATURE) {
+        ico::images(bytes, SMALL, BIG).map_err(|e| icon_err(&e))
+    } else {
+        let image = image::load_from_memory(bytes).map_err(|e| icon_err(&e))?;
+        Ok((image.into_rgba8(), None))
+    }
 }
 
 /// Linux: the icon's square RGBA pixels, `LINUX_SIZE` on a side.
@@ -227,21 +222,19 @@ static LINUX: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 const LINUX_SIZE: u32 = 256;
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-fn linux_pixels(image: &image::RgbaImage) -> Vec<u8> {
+fn linux_pixels(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let image = image::load_from_memory(bytes).map_err(|e| icon_err(&e))?.into_rgba8();
     let (w, h) = image.dimensions();
-    resize::resize_icon_rgba(w, h, image.as_raw(), LINUX_SIZE, LINUX_SIZE)
+    Ok(resize::resize_icon_rgba(w, h, image.as_raw(), LINUX_SIZE, LINUX_SIZE))
 }
 
-/// Linux: `attrs` with the app's icon, once `set_app_icon` has one. winit sends it as
-/// `xdg-toplevel-icon-v1` on Wayland (before the window's first commit) and `_NET_WM_ICON` on X11.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-pub(crate) fn with_icon(attrs: winit::window::WindowAttributes) -> winit::window::WindowAttributes {
-    let icon = LINUX.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    match icon {
-        None => attrs,
-        Some(rgba) => attrs.with_window_icon(winit::window::Icon::from_rgba(rgba, LINUX_SIZE, LINUX_SIZE).ok()),
-    }
-}
+#[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+pub(crate) mod desktop;
+#[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+pub(crate) use desktop::with_icon;
+
+#[cfg(any(target_os = "windows", all(test, not(target_arch = "wasm32"))))]
+mod ico;
 
 /// Whether the app has asked for a custom icon (`AppIcon::Image` or `AppIcon::Pair`) rather
 /// than leaving the bundle's/executable's default icon in place.

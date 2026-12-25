@@ -16,8 +16,13 @@ fn a_pair_shows_the_side_of_the_appearance_and_the_bundle_shows_no_image() {
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn png() -> Vec<u8> {
+    solid_png(16, [40, 120, 220, 255])
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn solid_png(px: u32, rgba: [u8; 4]) -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
-    image::RgbaImage::from_pixel(16, 16, image::Rgba([40, 120, 220, 255])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    image::RgbaImage::from_pixel(px, px, image::Rgba(rgba)).write_to(&mut out, image::ImageFormat::Png).unwrap();
     out.into_inner()
 }
 
@@ -49,11 +54,7 @@ fn a_pair_fails_on_windows_when_either_side_is_not_an_image() {
 #[cfg(target_os = "windows")]
 #[test]
 fn windows_set_app_icon_populates_small_and_big_buffers_for_large_png() {
-    let mut out = std::io::Cursor::new(Vec::new());
-    image::RgbaImage::from_pixel(512, 512, image::Rgba([40, 120, 220, 255]))
-        .write_to(&mut out, image::ImageFormat::Png)
-        .unwrap();
-    assert!(set_app_icon(out.into_inner()).is_ok());
+    assert!(set_app_icon(solid_png(512, [40, 120, 220, 255])).is_ok());
     let guard = WINDOWS.lock().unwrap();
     match guard.as_ref() {
         Some(WindowsIcon::Pixels { small, big }) => {
@@ -65,7 +66,23 @@ fn windows_set_app_icon_populates_small_and_big_buffers_for_large_png() {
         _ => panic!("expected WindowsIcon::Pixels after set_app_icon"),
     }
     drop(guard);
+    let (wake, events) = std::sync::mpsc::channel();
+    let _installed = desktop::install_wake(std::sync::Arc::new(move || wake.send(()).unwrap()));
+    set_app_icon_resource(1);
+    let light = ico_file(&[(32, [200, 80, 30, 255]), (256, [40, 120, 220, 255])]);
+    assert!(set_app_icon_choice(AppIcon::Pair { light, dark: png() }).is_ok());
+    assert_eq!(events.try_recv(), Ok(()));
+    {
+        let guard = WINDOWS.lock().unwrap();
+        let Some(WindowsIcon::Pixels { small, big }) = guard.as_ref() else { panic!("expected ICO pixels") };
+        assert_eq!(&small[..4], &[200, 80, 30, 255]);
+        assert_eq!(&big[..4], &[40, 120, 220, 255]);
+    }
     assert!(set_app_icon_choice(AppIcon::Bundle).is_ok());
+    assert_eq!(events.try_recv(), Ok(()));
+    let restored = WINDOWS.lock().unwrap().take();
+    assert!(matches!(restored, Some(WindowsIcon::Resource(1))));
+    *RESOURCE.lock().unwrap() = None;
 }
 
 fn synthetic_icon(w: u32, h: u32) -> Vec<u8> {
@@ -260,22 +277,83 @@ fn integer_icon_resize_matches_f64_area_reference_and_pair_matches_single() {
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 mod linux {
     use crate::platform::app_icon::*;
-
-    fn png(px: u32) -> Vec<u8> {
-        let mut out = std::io::Cursor::new(Vec::new());
-        image::RgbaImage::from_pixel(px, px, image::Rgba([40, 120, 220, 255])).write_to(&mut out, image::ImageFormat::Png).unwrap();
-        out.into_inner()
-    }
+    use super::solid_png;
 
     // One test, since both steps share the process's icon.
     #[test]
-    fn an_icon_must_be_an_image_and_reaches_each_new_window() {
-        assert!(set_app_icon(b"not an image".to_vec()).is_err());
-        assert!(set_app_icon_choice(AppIcon::Pair { light: png(16), dark: b"not an image".to_vec() }).is_err());
-        assert!(set_app_icon(png(16)).is_ok());
+    fn icon_change_wakes_the_running_loop_after_publishing_the_new_choice() {
+        use winit::window::WindowAttributes;
+
+        let png = || solid_png(16, [40, 120, 220, 255]);
+        assert!(set_app_icon(png()).is_ok());
         assert_eq!(LINUX.lock().unwrap().as_ref().map(Vec::len), Some((LINUX_SIZE * LINUX_SIZE * 4) as usize));
-        assert!(with_icon(winit::window::WindowAttributes::default()).window_icon.is_some());
+        assert!(with_icon(WindowAttributes::default()).window_icon.is_some());
+
+        let (wake, events) = std::sync::mpsc::channel();
+        let installed = desktop::install_wake(std::sync::Arc::new(move || {
+            let has_icon = with_icon(WindowAttributes::default()).window_icon.is_some();
+            wake.send(has_icon).unwrap();
+        }));
+        assert!(set_app_icon(b"not an image".to_vec()).is_err());
+        assert!(set_app_icon_choice(AppIcon::Pair { light: png(), dark: b"not an image".to_vec() }).is_err());
+        assert!(events.try_recv().is_err());
+
         assert!(set_app_icon_choice(AppIcon::Bundle).is_ok());
-        assert!(with_icon(winit::window::WindowAttributes::default()).window_icon.is_none());
+        assert_eq!(events.try_recv(), Ok(false), "the running loop must see Bundle");
+        std::thread::spawn(move || set_app_icon(png()).unwrap()).join().unwrap();
+        assert_eq!(events.try_recv(), Ok(true), "a worker thread must wake the running loop");
+
+        drop(installed);
+        assert!(set_app_icon_choice(AppIcon::Bundle).is_ok());
+        assert!(events.try_recv().is_err());
+        assert!(with_icon(WindowAttributes::default()).window_icon.is_none());
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn ico_file(entries: &[(u32, [u8; 4])]) -> Vec<u8> {
+    let mut bytes = ico::SIGNATURE.to_vec();
+    bytes.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    let mut payloads = Vec::new();
+    for (size, color) in entries {
+        let png = solid_png(*size, *color);
+        bytes.extend_from_slice(&[*size as u8, *size as u8, 0, 0, 1, 0, 32, 0]);
+        bytes.extend_from_slice(&(png.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(&((6 + entries.len() * 16 + payloads.len()) as u32).to_le_bytes());
+        payloads.extend(png);
+    }
+    bytes.extend(payloads);
+    bytes
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn ico_uses_exact_artwork_or_the_nearest_larger_entry_for_each_size() {
+    let rust = [200, 80, 30, 255];
+    let gold = [255, 180, 0, 255];
+    let blue = [40, 120, 220, 255];
+    let file = ico_file(&[(256, blue), (16, gold), (32, rust)]);
+    let (a, b) = ico::images(&file, 32, 256).unwrap();
+    assert_eq!((a.dimensions(), a.get_pixel(0, 0).0), ((32, 32), rust));
+    let b = b.unwrap();
+    assert_eq!((b.dimensions(), b.get_pixel(0, 0).0), ((256, 256), blue));
+
+    let file = ico_file(&[(128, blue), (48, rust), (16, gold)]);
+    let (a, b) = ico::images(&file, 32, 256).unwrap();
+    assert_eq!((a.dimensions(), a.get_pixel(0, 0).0), ((48, 48), rust));
+    let b = b.unwrap();
+    assert_eq!((b.dimensions(), b.get_pixel(0, 0).0), ((128, 128), blue));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn ico_rejects_out_of_bounds_entries_even_if_not_selected() {
+    let file = ico_file(&[(32, [0, 0, 0, 255]), (16, [0, 0, 0, 255])]);
+    assert!(ico::images(&file[..21], 32, 256).is_err());
+    assert!(ico::images(&file[..file.len() - 1], 32, 256).is_err());
+    for (field, value) in [(30, u32::MAX), (34, u32::MAX), (34, 6), (30, 0)] {
+        let mut malformed = file.clone();
+        malformed[field..field + 4].copy_from_slice(&value.to_le_bytes());
+        assert!(ico::images(&malformed, 32, 256).is_err());
     }
 }

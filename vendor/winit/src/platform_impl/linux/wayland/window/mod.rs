@@ -134,7 +134,7 @@ impl Window {
         window_state.set_title(attributes.title);
 
         // Set the window icon before the first commit.
-        window_state.set_window_icon(attributes.window_icon.map(|icon| icon.inner));
+        window_state.set_window_icon(attributes.window_icon.map(|icon| icon.inner), false);
 
         // Set the min and max sizes. We must set the hints upon creating a window, so
         // we use the default `1.` scaling...
@@ -463,7 +463,7 @@ impl Window {
 
     #[inline]
     pub(crate) fn set_window_icon(&self, window_icon: Option<PlatformIcon>) {
-        self.window_state.lock().unwrap().set_window_icon(window_icon);
+        self.window_state.lock().unwrap().set_window_icon(window_icon, true);
     }
 
     #[inline]

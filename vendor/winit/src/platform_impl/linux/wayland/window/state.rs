@@ -1295,7 +1295,7 @@ impl WindowState {
     }
 
     /// Set the window's icon through `xdg_toplevel_icon_v1`, when the compositor has it.
-    pub(crate) fn set_window_icon(&mut self, window_icon: Option<PlatformIcon>) {
+    pub(crate) fn set_window_icon(&mut self, window_icon: Option<PlatformIcon>, commit: bool) {
         let Some(manager) = self.xdg_toplevel_icon_manager.as_ref() else {
             if window_icon.is_some() {
                 info!("`xdg_toplevel_icon_manager_v1` is not supported");
@@ -1326,6 +1326,11 @@ impl WindowState {
         // The icon object is immutable once set; the toplevel keeps what it showed.
         if let Some(xdg_toplevel_icon) = xdg_toplevel_icon {
             xdg_toplevel_icon.destroy();
+        }
+
+        // The icon is double-buffered. An idle window may not commit another frame on its own.
+        if commit {
+            self.window.commit();
         }
     }
 

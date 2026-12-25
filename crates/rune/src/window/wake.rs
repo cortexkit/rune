@@ -39,6 +39,9 @@ pub(crate) enum WakeEvent {
     #[cfg(not(target_arch = "wasm32"))]
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     AppColorScheme,
+    /// App-wide icon changed; the loop applies the latest choice to its native windows.
+    #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    AppIcon,
     Place(usize, Box<crate::windows::PlaceRequest>),
     Frame(usize, crate::window::frame::FrameRequest),
     Opacity(usize, crate::window::opacity::OpacityRequest),
@@ -280,6 +283,8 @@ pub(crate) trait AnyHost {
     /// Syncs this host's native window theme with the current process-wide `app_color_scheme()`.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     fn apply_app_color_scheme(&mut self) {}
+    #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    fn app_icon_window(&self) -> Option<&winit::window::Window> { None }
     /// Windows: reconciles `El::system_material` native vs fallback state after a system effects
     /// policy notification.
     #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
