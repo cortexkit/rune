@@ -48,6 +48,43 @@ fn table_frame_exposes_plain_headers_and_key() {
 }
 
 #[test]
+fn table_viewport_frame_can_own_focus_and_scrolling_inside_the_stationary_card() {
+    const WIDE: &str = "| Characteristics | Characteristics | Characteristics | Characteristics |\n|---|---|---|---|\n| Representation | Representation | Representation | Representation |\n";
+    let mut rt = Runtime::new(
+        "Table",
+        |label: &&'static str, _: &mut Cx<&'static str>| {
+            let style = MarkdownStyle::neutral(true).text_width(300.0).table_full_width(true);
+            let label = *label;
+            let doc = Markdown::new(WIDE)
+                .scroll_wide(true)
+                .table_frame_with(move |viewport, table| {
+                    assert_eq!((table.key, table.sub_index, table.overflows), ("b0", 0, true));
+                    viewport.key("table-viewport").label(label).focusable(true)
+                })
+                .render(&style);
+            col().child(col().w(300.0).child(doc))
+        },
+        (400.0, 800.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    let table = find_key(&rt, "b0").unwrap();
+    let viewport = find_key(&rt, "table-viewport").unwrap();
+    assert_eq!(table.role, "table");
+    assert!(viewport.path.starts_with(&format!("{}/", table.path)));
+    assert!(viewport.focusable && viewport.rect[2] <= 300.5);
+    let row = find_key(&rt, "r0").unwrap();
+    assert!(row.rect[2] > 301.0);
+    rt.wheel_xy(100.0, row.rect[1] + 8.0, -60.0, 0.0);
+    for _ in 0..90 { rt.frame(1.0 / 60.0); }
+    assert!((find_key(&rt, "r0").unwrap().rect[0] - (row.rect[0] - 60.0)).abs() < 1.0);
+    assert_eq!(find_key(&rt, "b0").unwrap().rect, table.rect);
+    rt.update(|label, _| *label = "Prices");
+    rt.frame(0.0);
+    assert_eq!(find_key(&rt, "table-viewport").unwrap().label.as_deref(), Some("Prices"));
+}
+
+#[test]
 fn collapsed_table_skips_body_and_caps_centered_bar() {
     struct State {
         collapsed: bool,

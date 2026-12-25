@@ -138,7 +138,7 @@ impl Renderer<'_> {
         top_level: bool,
     ) -> El {
         let Some(wire) = self.table_wire.clone() else {
-            return self.table_body(t, pre_block, head_maps, row_maps, top_level, false).finish();
+            return self.table_body(t, pre_block, head_maps, row_maps, top_level, false, None).finish();
         };
         let sub_index = self.block_tables.get();
         self.block_tables.set(sub_index + 1);
@@ -161,31 +161,33 @@ impl Renderer<'_> {
             }
         }
         let has_frame = wire.frame.is_some();
-        let headers: Vec<String> = if has_frame {
+        let has_viewport = self.scroll_wide && wire.viewport.is_some();
+        let headers: Vec<String> = if has_frame || has_viewport {
             (0..n)
                 .map(|j| t.head.get(j).map_or_else(String::new, |c| unpadded_cow(&c.text).into_owned()))
                 .collect()
         } else {
             Vec::new()
         };
-        let has_highlight = has_frame && self.table_has_highlight(t, head_maps, row_maps);
+        let has_highlight = (has_frame || has_viewport) && self.table_has_highlight(t, head_maps, row_maps);
+        let frame_info = |collapsed, overflows| TableFrame {
+            key: &key,
+            sub_index,
+            top_level,
+            open: t.open,
+            row_count: t.rows.len(),
+            column_count: n,
+            headers: &headers,
+            hidden_columns: &hidden,
+            collapsed,
+            overflows,
+            has_highlight,
+        };
         if collapsed {
             let Some(frame_fn) = &wire.frame else {
                 return col().key("collapsed").w_full().h(0.0);
             };
-            let tf = TableFrame {
-                key: &key,
-                sub_index,
-                top_level,
-                open: t.open,
-                row_count: t.rows.len(),
-                column_count: n,
-                headers: &headers,
-                hidden_columns: &hidden,
-                collapsed: true,
-                overflows: false,
-                has_highlight,
-            };
+            let tf = frame_info(true, false);
             let el = frame_fn(col().key("collapsed").w_full(), &tf);
             let center = top_level && self.s.prose_center && self.s.prose_width.is_some();
             if center && let Some(pw) = self.s.prose_width {
@@ -215,29 +217,21 @@ impl Renderer<'_> {
             });
             ActiveGuard { slot: &self.active_table, prev: self.active_table.replace(Some(next)) }
         });
+        let wrap = |viewport, overflows| {
+            wire.viewport.as_ref().expect("viewport callback selected")(viewport, &frame_info(false, overflows))
+        };
+        let wrap = has_viewport.then_some(&wrap as &dyn Fn(El, bool) -> El);
         let out = if filtered {
             let (ft, fhm, frm) = filter_table(t, head_maps, row_maps, &visible);
-            self.table_body(&ft, None, &fhm, &frm, top_level, has_frame)
+            self.table_body(&ft, None, &fhm, &frm, top_level, has_frame, wrap)
         } else {
-            self.table_body(t, pre_block, head_maps, row_maps, top_level, has_frame)
+            self.table_body(t, pre_block, head_maps, row_maps, top_level, has_frame, wrap)
         };
         drop(_guard);
         let Some(frame_fn) = &wire.frame else {
             return out.finish();
         };
-        let tf = TableFrame {
-            key: &key,
-            sub_index,
-            top_level,
-            open: t.open,
-            row_count: t.rows.len(),
-            column_count: n,
-            headers: &headers,
-            hidden_columns: &hidden,
-            collapsed: false,
-            overflows: out.overflows,
-            has_highlight,
-        };
+        let tf = frame_info(false, out.overflows);
         super::outer_motion(apply_outer(frame_fn(out.el, &tf), out.cap, out.center, out.nudge, out.unmirror), out.live_cols)
     }
 

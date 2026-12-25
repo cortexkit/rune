@@ -74,11 +74,13 @@ impl Markdown {
             wrap_default: self.wrap_code,
         });
         let table_wire = (self.table_frame.is_some()
+            || self.table_viewport.is_some()
             || self.table_header_cell.is_some()
             || self.table_collapsed.is_some()
             || self.table_column_hidden.is_some())
         .then(|| crate::markdown::frames::TableWire {
             frame: self.table_frame.clone(),
+            viewport: self.table_viewport.clone(),
             header_cell: self.table_header_cell.clone(),
             frame_key: self.table_frame_key,
             collapsed: self.table_collapsed.clone(),

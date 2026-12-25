@@ -96,6 +96,7 @@ impl Markdown {
             alert_title_key: None,
             details: None,
             table_frame: None,
+            table_viewport: None,
             table_header_cell: None,
             table_frame_key: None,
             table_collapsed: None,
@@ -469,6 +470,10 @@ impl Markdown {
         /// [`MarkdownStyle::prose_center`], the returned element keeps the table's centred card
         /// width (or [`MarkdownStyle::prose_width`] when collapsed).
         [rc] table_frame(f: impl Fn(El, &TableFrame<'_>) -> El + 'static) => table_frame;
+        /// Wraps each wide table's horizontal scrolling element before it goes inside the card.
+        /// The callback owns the scroll bar and can make the viewport keyboard focusable.
+        /// Use [`Self::table_frame`] to wrap the whole card instead.
+        [rc] table_frame_with(f: impl Fn(El, &TableFrame<'_>) -> El + 'static) => table_viewport;
         /// Wraps each rendered GFM table header cell with `f(cell, info)` so an app can attach
         /// per-column controls (such as a hover hide button). Keyed by [`Self::table_frame_key`].
         [rc] table_header_cell(f: impl Fn(El, &TableHeaderCell<'_>) -> El + 'static) => table_header_cell;
@@ -641,6 +646,7 @@ impl Markdown {
             alert_title_key,
             details,
             table_frame,
+            table_viewport,
             table_header_cell,
             table_frame_key,
             table_collapsed,
@@ -720,6 +726,7 @@ impl Markdown {
             alert_title_key: *alert_title_key,
             details: details.clone(),
             table_frame: table_frame.clone(),
+            table_viewport: table_viewport.clone(),
             table_header_cell: table_header_cell.clone(),
             table_frame_key: *table_frame_key,
             table_collapsed: table_collapsed.clone(),

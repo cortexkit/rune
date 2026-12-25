@@ -402,6 +402,7 @@ impl Renderer<'_> {
         row_maps: &[Vec<SpanMap>],
         top_level: bool,
         defer_outer: bool,
+        wrap_viewport: Option<&dyn Fn(El, bool) -> El>,
     ) -> TableRender {
         let s = &self.s;
         let pre = pre_block.and_then(super::memo::PreBlock::table);
@@ -563,7 +564,7 @@ impl Renderer<'_> {
             let unmirror = geom.dir.is_some();
             let sticky = opt.is_some_and(|o| o.sticky_first);
             let outer_live = live_cols && !opt.is_some_and(|o| o.snap_mount);
-            let el = self.wide_frame(decor, frame.w(rows_w), over, inner_cap, nudge, unmirror, viewport_corners, live_cols, outer_live, growing, is_opt, sticky);
+            let el = self.wide_frame(decor, frame.w(rows_w), over, inner_cap, nudge, unmirror, viewport_corners, live_cols, outer_live, growing, is_opt, sticky, wrap_viewport);
             let outer_cap = (defer_outer && (center || cap_decor)).then_some(card);
             return TableRender { el, cap: outer_cap, center: defer_outer && center, nudge, unmirror, overflows: over, live_cols: outer_live };
         }
@@ -577,6 +578,7 @@ impl Renderer<'_> {
             }
             let cap = prose_cap.or_else(|| (!s.table_full_width).then_some(card));
             let el = table_root_motion(viewport, live_cols).child(col_motion(frame, live_cols));
+            let el = if let Some(wrap) = wrap_viewport { wrap(el, false) } else { el };
             return TableRender { el, cap, center: prose_cap.is_some(), nudge: 0.0, unmirror: false, overflows: false, live_cols };
         }
         TableRender { el: table_root_motion(frame, live_cols), cap: prose_cap, center: prose_cap.is_some(), nudge: 0.0, unmirror: false, overflows: false, live_cols }
@@ -585,7 +587,7 @@ impl Renderer<'_> {
     /// `rows`, a table sized to the text width, scrolling sideways in `decor` when `over` it, with
     /// a floating overlay scroll bar over its bottom edge that adds zero layout height.
     #[allow(clippy::too_many_arguments)]
-    fn wide_frame(&self, decor: El, rows: El, over: bool, cap: Option<f32>, nudge: f32, unmirror: bool, corners: [f32; 4], live_cols: bool, outer_live: bool, growing: bool, is_opt: bool, sticky: bool) -> El {
+    fn wide_frame(&self, decor: El, rows: El, over: bool, cap: Option<f32>, nudge: f32, unmirror: bool, corners: [f32; 4], live_cols: bool, outer_live: bool, growing: bool, is_opt: bool, sticky: bool, wrap_viewport: Option<&dyn Fn(El, bool) -> El>) -> El {
         let decor = match cap {
             Some(cap) => controls::centre_nudged(decor.max_w(cap), nudge, unmirror),
             None => decor,
@@ -599,6 +601,9 @@ impl Renderer<'_> {
         // The surrounding growth track drives the stationary frame's bottom.
         // Only the scrolling contents and their clips should chase line breaks.
         let decor = if live_cols { outer_motion(decor, outer_live).instant_entrances() } else { decor };
+        if let Some(wrap) = wrap_viewport {
+            return decor.child(wrap(viewport, over));
+        }
         // Keep the `scroll-scroll-area` wrapper in place whenever a scroll bar is configured so
         // crossing `over` (`false -> true`) mid-stream preserves every descendant's key path,
         // active column springs, reveal tracks and text selection without mounting a bar on fitting

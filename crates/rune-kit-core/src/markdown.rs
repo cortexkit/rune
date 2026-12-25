@@ -284,6 +284,7 @@ pub struct Markdown {
     alert_title_key: Option<u64>,
     details: Option<DetailsWire>,
     table_frame: Option<TableFrameFn>,
+    table_viewport: Option<TableFrameFn>,
     table_header_cell: Option<TableHeaderCellFn>,
     table_frame_key: Option<u64>,
     table_collapsed: Option<TableCollapsedFn>,
@@ -359,6 +360,7 @@ impl Markdown {
             && self.quote_frame.is_none()
             && (self.alert_title.is_none() || self.alert_title_key.is_some())
             && self.details.is_none()
+            && self.table_viewport.is_none()
             && ((self.table_frame.is_none() && self.table_header_cell.is_none()) || self.table_frame_key.is_some())
             && ((self.table_collapsed.is_none() && self.table_column_hidden.is_none()) || self.table_state_key.is_some())
             && (self.link_favicon.is_none() || self.link_keys.link_favicon.is_some())
@@ -464,6 +466,7 @@ impl Markdown {
             || self.code_wrap.is_some()
             || self.alert_title.is_some()
             || self.table_frame.is_some()
+            || self.table_viewport.is_some()
             || self.table_header_cell.is_some()
             || self.table_collapsed.is_some()
             || self.table_column_hidden.is_some()

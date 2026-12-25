@@ -35,6 +35,7 @@ pub(super) type TableColumnHiddenFn = Rc<dyn Fn(&str, usize, usize) -> bool>;
 #[derive(Clone)]
 pub(crate) struct TableWire {
     pub(super) frame: Option<TableFrameFn>,
+    pub(super) viewport: Option<TableFrameFn>,
     pub(super) header_cell: Option<TableHeaderCellFn>,
     pub(super) frame_key: Option<u64>,
     pub(super) collapsed: Option<TableCollapsedFn>,
@@ -45,7 +46,8 @@ pub(crate) struct TableWire {
 impl TableWire {
     #[inline]
     pub(super) fn any_unkeyed(&self) -> bool {
-        ((self.frame.is_some() || self.header_cell.is_some()) && self.frame_key.is_none())
+        self.viewport.is_some()
+            || ((self.frame.is_some() || self.header_cell.is_some()) && self.frame_key.is_none())
             || ((self.collapsed.is_some() || self.column_hidden.is_some()) && self.state_key.is_none())
     }
 
@@ -215,7 +217,7 @@ pub struct DiagramFrame<'a> {
     pub open: bool,
 }
 
-/// A GFM table [`Markdown::table_frame`](super::Markdown::table_frame) is wrapping.
+/// A GFM table whose card or viewport is being wrapped.
 #[non_exhaustive]
 pub struct TableFrame<'a> {
     /// Stable key of the enclosing top-level block (`"b{index}"` or [`Markdown::block_keys`]).
