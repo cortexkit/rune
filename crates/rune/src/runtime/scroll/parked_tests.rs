@@ -213,7 +213,8 @@ fn more_lists_than_keep_their_heights_show_their_rows_again() {
 #[test]
 fn a_place_deep_in_a_tall_row_is_back() {
     let mut rt = runtime(App { tall: Some(90), ..App::default() });
-    request(&mut rt, |tx| tx.scroll_key_to("list/rows/r90", -1100.0));
+    request(&mut rt, |tx| tx.scroll_key_to("list/rows/r90", 0.0));
+    request(&mut rt, |tx| tx.scroll_by("list", 0.0, 1100.0));
     let was = top(&rt, "list");
     assert!(was.0 == "r90" && was.1 < -1000.0, "{was:?}");
     leave(&mut rt, true);
@@ -410,9 +411,25 @@ fn a_glide_ends_where_the_element_left() {
 }
 
 #[test]
+fn a_finger_and_what_it_pulled_past_the_end_dont_come_back() {
+    let mut rt = runtime(App::default());
+    let id = rt.tree.nodes[node(&rt, "plain")].id;
+    let end = state(&rt, "plain").max;
+    rt.scroll.scrolls.get_mut(&id).unwrap().offset = end + 40.0;
+    *rt.pointer.touch_scroll_mut() = Some(scroll_touch::TouchScroll::Dragging { id, origin: end, horizontal: false });
+    leave(&mut rt, true);
+    assert!(rt.pointer.touch_scroll().is_none());
+    come_back(&mut rt, true);
+    assert_eq!(state(&rt, "plain").offset, end);
+    settle(&mut rt);
+    assert_eq!(state(&rt, "plain").offset, end);
+}
+
+#[test]
 fn asking_draws_nothing_and_asking_again_changes_nothing() {
     let mut rt = runtime(App::default());
     let ask = |rt: &mut Runtime<App>, on: bool| {
+        settle(rt);
         let commits = rt.stats.commits;
         assert!(!rt.update_if(|_, tx| { tx.keep_scrolls(on); false }), "no frame is owed");
         assert!(!rt.frame(STEP));
