@@ -29,6 +29,8 @@ pub(crate) struct ScrollTables {
     /// Actual section height lost when a fold retargets shut, keyed by (fold, section).
     pub(in crate::runtime) fold_sections: HashMap<(NodeId, NodeId), f32>,
     pub(crate) scrolls: HashMap<NodeId, ScrollState>,
+    /// The positions of viewports that left while `Tx::keep_scrolls` kept them.
+    pub(in crate::runtime) parked: super::parked::ParkedScrolls,
     /// `Tx::keep_on_screen` across the commit underway, and `Tx::scroll_into_view` requests that
     /// follow their target while growth/layout springs run.
     pub(in crate::runtime) requests: Requests,
@@ -68,6 +70,7 @@ impl ScrollTables {
             sticky_bands: Vec::new(),
             fold_sections: HashMap::default(),
             scrolls: HashMap::default(),
+            parked: Default::default(),
             requests: Default::default(),
             wheel_lock: Default::default(),
             trackpad: super::trackpad::State::Idle,

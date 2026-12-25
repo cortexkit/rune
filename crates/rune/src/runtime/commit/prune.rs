@@ -374,13 +374,13 @@ fn classify_node_flags(
 impl RuntimeCore {
     /// Forgets the ids of paths that left with nothing kept under their id, so a session that
     /// mounts many distinct keys (a long virtual list scrolled end to end) doesn't keep them all.
-    /// A path whose id still holds scroll, growth or reveal state keeps it, so it comes back
-    /// with that state as before.
+    /// A path whose id still holds scroll (`Tx::keep_scrolls` included), growth or reveal state
+    /// keeps it, so it comes back with that state as before.
     pub(in crate::runtime) fn prune_path_ids(&mut self) {
         if self.tree.path_ids.len() <= self.tree.node_index.len() { return; }
         let Self { tree, scroll, motion, .. } = self;
         tree.path_ids.retain(|_, id| {
-            tree.node_index.contains_key(id) || scroll.scrolls.contains_key(id) || motion.stacks.contains_key(id) || motion.grows.contains_key(id) || motion.has_reveal(*id)
+            tree.node_index.contains_key(id) || scroll.scrolls.contains_key(id) || scroll.parked.contains(*id) || motion.stacks.contains_key(id) || motion.grows.contains_key(id) || motion.has_reveal(*id)
         });
     }
 
@@ -554,6 +554,7 @@ impl RuntimeCore {
         let tracing = self.tracing();
         self.motion.prune_detached(&self.scene, &self.tree.node_index, REVEALS_KEPT, tracing);
         if !self.scroll.scrolls.is_empty() {
+            self.park_scrolls();
             self.scroll.scrolls.retain(|id, _| self.scene.contains(*id));
             let scrolls = &self.scroll.scrolls;
             self.scroll.requests.prune_missing_viewport(|id| scrolls.contains_key(&id));

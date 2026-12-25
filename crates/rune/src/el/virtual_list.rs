@@ -20,6 +20,7 @@ mod places;
 mod reconcile;
 mod rekey;
 mod row_key;
+mod row_place;
 mod sections;
 mod sticky;
 mod window;
@@ -33,6 +34,7 @@ use opt_extent::OptExtent;
 use places::Places;
 pub(crate) use reconcile::{ExactNeed, SyncContext};
 pub(crate) use row_key::RowKey;
+pub(crate) use row_place::RowPlace;
 
 /// Logical offset / spacer threshold (points, `2^17`) beyond which non-nested vertical
 /// growth-row virtual lists rebase Taffy padding to window-local coordinates and cancel wide

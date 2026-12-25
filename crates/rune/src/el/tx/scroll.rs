@@ -338,6 +338,33 @@ impl Tx {
     pub fn set_trackpad_momentum(&mut self, on: bool) {
         self.cold_mut().trackpad_momentum = Some(on);
     }
+    /// While `on`, an element that leaves the tree keeps its scroll position.
+    /// Once turned off, each element of the next tree has its position back, and
+    /// the positions of the others are forgotten.
+    ///
+    /// For an app that swaps its whole view for another page and puts it back later: turn it on
+    /// in the update that takes the elements away, and off in the one that brings them back. An
+    /// element is the one that left when its path is the same, so key the scroll areas (and what
+    /// is around them); an area of the page between that has the same path is the same element.
+    ///
+    /// What is kept is where each area stands on both axes and whether it follows its end
+    /// ([`ScrollSpec::stick_bottom`](crate::ScrollSpec)); a glide or a fling ends where the
+    /// element left. A virtual list shows the same row at the same place again, measured rows
+    /// above it or not. An element that leaves with a transition keeps its position from the
+    /// frame it is gone, and one back in the tree before this is turned off starts anew.
+    ///
+    /// It holds for this window, until turned off, and never draws a frame of its own.
+    ///
+    /// ```
+    /// # struct App { connected: bool }
+    /// fn set_connected(app: &mut App, connected: bool, tx: &mut rune::Tx) {
+    ///     app.connected = connected;
+    ///     tx.keep_scrolls(!connected);
+    /// }
+    /// ```
+    pub fn keep_scrolls(&mut self, on: bool) {
+        self.cold_mut().keep_scrolls = Some(on);
+    }
     /// [`Tx::scroll_to`] without the glide. An app stepping its own glide calls it each frame:
     /// hover under a still pointer then holds while the content moves and resolves once the
     /// frame after the last step, as it does for a glide.

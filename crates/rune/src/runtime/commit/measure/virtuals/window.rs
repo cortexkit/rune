@@ -231,6 +231,22 @@ impl Measurement<'_> {
             }
             anchor
         };
+        let owned = self.scroll_requests.owns(scroll_path);
+        let anchor_owned = self.scroll_requests.owns_anchor(scroll_path);
+        // A list back in a viewport whose position was parked: its window goes around the row
+        // that was at the viewport's leading edge, wherever the estimates put that row now.
+        let returned = if self.returning.is_empty() || held || anchor_owned {
+            None
+        } else {
+            self.path_ids.get(scroll_path).and_then(|&id| self.returning.find(id, path, v))
+        };
+        let anchor = match &returned {
+            Some(r) => {
+                offset = r.offset;
+                Some((r.place.key().to_owned(), v.item_start(r.item)))
+            }
+            None => anchor,
+        };
         // Apply the new estimate, known heights and grid column count after finding the anchor
         // against the previous layout, so `anchor_delta` compensates the scroll offset for reflow.
         let grid_cols_changed = v.set_grid_layout(target_grid_cols, target_full_rows)
@@ -263,8 +279,7 @@ impl Measurement<'_> {
             },
         );
         v.anchor = anchor;
-        let owned = self.scroll_requests.owns(scroll_path);
-        let anchor_owned = self.scroll_requests.owns_anchor(scroll_path);
+        if let Some(r) = &returned { v.seed_place_height(&r.place, r.item); }
         let rescaled = if !self.resize_proportions.is_empty() && let Some(&scroll_id) = self.path_ids.get(scroll_path)
             && let Some(new_scroll) = self.resize_proportions.predict(resize_proportion::PredictInput {
                 committing: self.committing, hold_windows: self.hold_windows, trusts_estimates: self.pass.trusts_estimates(),
@@ -279,7 +294,8 @@ impl Measurement<'_> {
         } else {
             let delta = if held || anchor_owned { 0.0 } else { v.anchor_delta() };
             offset = (offset + delta).max(0.0);
-            if !held && !anchor_owned && let Some(&scroll_id) = self.path_ids.get(scroll_path) {
+            // The viewport of a returned list moves once its rows are laid out (`Returning::settle`).
+            if !held && !anchor_owned && returned.is_none() && let Some(&scroll_id) = self.path_ids.get(scroll_path) {
                 let before = self.scrolls.get(&scroll_id).map_or(0.0, |st| st.offset);
                 scroll_offset::shift_scroll_anchor(self.scrolls, self.touch_scroll, scroll_id, horizontal, delta);
                 if !horizontal && let Some(st) = self.scrolls.get(&scroll_id) {

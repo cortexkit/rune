@@ -110,6 +110,7 @@ impl RuntimeCore {
         let mut retained = crate::memo::retained::RetainedRegistry::default();
         let scroll_requests = scroll::requests::Requests::default();
         let mut resize_proportions = measure::ResizeProportions::default();
+        let mut returning = measure::Returning::default();
         let mut touch_scroll = None;
         let (mut virtual_culled, mut virtual_inputs, mut stats, mut key_diagnostics) = (HashSet::default(), HashMap::default(), FrameStats::default(), crate::input::key_diagnostics::KeyDiagnostics::non_strict());
         let mut released_layouts = Vec::new();
@@ -150,6 +151,7 @@ impl RuntimeCore {
             scrolls: &mut scrolls,
             scroll_requests: &scroll_requests,
             resize_proportions: &mut resize_proportions,
+            returning: &mut returning,
             touch_scroll: &mut touch_scroll,
             virtuals: &mut virtuals,
             recent_virtuals: &mut recent_virtuals,

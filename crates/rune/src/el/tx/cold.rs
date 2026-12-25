@@ -256,6 +256,8 @@ tx_cold_fields! {
             wheel_curve: Option<crate::WheelCurve>,
             /// `Tx::set_trackpad_momentum`.
             trackpad_momentum: Option<bool>,
+            /// `Tx::keep_scrolls`.
+            keep_scrolls: Option<bool>,
         }
 
         replace {

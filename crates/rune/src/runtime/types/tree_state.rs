@@ -693,6 +693,7 @@ impl RuntimeCore {
             .saturating_add(vec_cap_bytes(&self.scroll.sticky_bands))
             .saturating_add(map_cap_bytes(&self.scroll.fold_sections))
             .saturating_add(map_cap_bytes(&self.scroll.scrolls))
+            .saturating_add(self.scroll.parked.retained_bytes())
             .saturating_add(vec_cap_bytes(&self.scroll.stop_reanchor));
         self.paint.interaction_gauge.set(
             hit_bytes.saturating_add(scroll_bytes).saturating_add(motion_bytes),

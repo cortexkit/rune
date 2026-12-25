@@ -4,6 +4,7 @@ use crate::el::ElFlags;
 pub(super) mod virtuals;
 pub(in crate::runtime) use virtuals::collect_virtual_inputs;
 pub(in crate::runtime) use virtuals::resize_proportion::ResizeProportions;
+pub(in crate::runtime) use virtuals::returning::{ListPlace, Returning};
 
 /// Which measurement pass a commit is on. The first pass trusts the last commit's geometry; a
 /// retry measures again because a virtual window fell short; past eight retries the pass is
@@ -161,6 +162,7 @@ impl RuntimeCore {
             next_id: &mut self.tree.next_id, scrolls: &mut self.scroll.scrolls,
             scroll_requests: &self.scroll.requests,
             resize_proportions: &mut self.commit.resize_proportions,
+            returning: &mut self.commit.returning,
             touch_scroll: self.pointer.touch_scroll_mut(),
             virtuals: &mut self.commit.virtuals, recent_virtuals: &mut self.commit.recent_virtuals,
             virtual_items: &mut self.commit.virtual_items, retained: &mut self.commit.retained,

@@ -4,6 +4,7 @@ use super::*;
 
 mod keeps;
 pub(in crate::runtime) mod resize_proportion;
+pub(in crate::runtime) mod returning;
 mod scroll_ctx;
 mod window;
 
@@ -87,10 +88,21 @@ impl Measurement<'_> {
             }
             let owned = self.scroll_requests.owns(&v.scroll_path);
             let anchor_owned = self.scroll_requests.owns_anchor(&v.scroll_path);
+            if !self.returning.is_empty() && self.returning.holds(scroll.id, v.horizontal) {
+                // The row it left at places it, below, once every list knows where it lies.
+                if !held && !anchor_owned { continue; }
+                self.returning.yield_axis(scroll.id, v.horizontal);
+            }
             retry |= resize_proportion::finish_measured(
                 self.resize_proportions, self.scrolls, self.touch_scroll, self.pass.forced(), v,
                 resize_proportion::ConfirmInput { committing: self.committing, nodes, scroll_idx: si, list_path: path, held, owned, anchor_owned, tx, touch_scroll: *self.touch_scroll },
             );
+        }
+        if !self.returning.is_empty() {
+            let (path_ids, node_index) = (&*self.path_ids, &*self.node_index);
+            retry |= self.returning.settle(self.virtuals, self.scrolls, |path| {
+                node_at(path_ids, node_index, nodes, path, |_| true).map(|i| &nodes[i]).filter(|n| !n.hidden()).map(|n| n.id)
+            });
         }
         retry
     }

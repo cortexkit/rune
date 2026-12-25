@@ -70,6 +70,7 @@ pub(in crate::runtime) struct Measurement<'a> {
     pub(in crate::runtime) scrolls: &'a mut HashMap<NodeId, ScrollState>,
     pub(in crate::runtime) scroll_requests: &'a scroll::requests::Requests,
     pub(in crate::runtime) resize_proportions: &'a mut measure::ResizeProportions,
+    pub(in crate::runtime) returning: &'a mut measure::Returning,
     pub(in crate::runtime) touch_scroll: &'a mut Option<scroll_touch::TouchScroll>,
     pub(in crate::runtime) virtuals: &'a mut HashMap<String, crate::el::virtual_list::VirtualList>,
     pub(in crate::runtime) recent_virtuals: &'a mut parked_virtuals::RecentVirtuals,

@@ -168,6 +168,7 @@ pub(crate) struct CommitState {
     /// Whether an index-built list still fills its overscan, and for how many frames.
     pub(in crate::runtime) virtual_fill: virtual_fill::Fill,
     pub(in crate::runtime) resize_proportions: measure::ResizeProportions,
+    pub(in crate::runtime) returning: measure::Returning,
     /// Keys the last view read with `Cx::layout` or `Cx::layout_size`, and what each resolved to.
     pub(in crate::runtime) layout_seen: layout_read::LayoutSeen,
     /// What the first commit's view read (`layout_seed`): the next launch's first view starts from it.
@@ -229,6 +230,7 @@ impl CommitState {
             virtual_inputs: HashMap::default(),
             virtual_fill: virtual_fill::Fill::default(),
             resize_proportions: measure::ResizeProportions::default(),
+            returning: measure::Returning::default(),
             layout_seen: Default::default(),
             layout_first: None,
             layout_fired: Fired::default(),
@@ -497,6 +499,7 @@ impl RuntimeCore {
         #[cfg(debug_assertions)]
         { self.commit.last_commit_clock = self.clock; }
         self.commit.memo_since = self.commit.memo.next_pass();
+        self.return_scrolls();
         if let Some(cold) = tx.cold().filter(|c| !c.scroll_releases.is_empty()) {
             self.release_stick_bottoms(&cold.scroll_releases);
         }
@@ -537,6 +540,7 @@ impl RuntimeCore {
             measured = self.settle_layout_reads(app, measured, tx);
         }
         self.finish_resize_proportions();
+        self.commit.returning.finish();
         let mut focus_follow_up = self.apply(app, measured, tx) | self.sync_keymap_after_commit();
         let mut pruned = false;
         for _ in 0..2 {

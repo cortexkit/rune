@@ -99,7 +99,7 @@ fn scroll_flight_growth_appearance_and_drop_requests_box() {
         assert!(tx.cold.is_some(), "{name} boxes");
         assert!(tx.frame_work(), "{name} is frame work");
     }
-    let others: [(&str, Ask); 20] = [
+    let others: [(&str, Ask); 21] = [
         ("drag_repeat_after", |tx| tx.drag_repeat_after(std::time::Duration::from_millis(60))),
         ("defer_hover_enter", |tx| tx.defer_hover_enter(std::time::Duration::from_millis(50))),
         ("forward_wheel_to", |tx| tx.forward_wheel_to("list")),
@@ -115,6 +115,7 @@ fn scroll_flight_growth_appearance_and_drop_requests_box() {
         ("set_wheel_glide", |tx| tx.set_wheel_glide(false)),
         ("set_wheel_curve", |tx| tx.set_wheel_curve(crate::WheelCurve::FastStart)),
         ("set_trackpad_momentum", |tx| tx.set_trackpad_momentum(false)),
+        ("keep_scrolls", |tx| tx.keep_scrolls(true)),
         ("set_drop_operation", |tx| tx.set_drop_operation(None)),
         ("set_drop_description", |tx| tx.set_drop_description(None)),
         ("wake_at_key", |tx| tx.wake_at_key(WakeKey::new(1), 5.0)),
