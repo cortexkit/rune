@@ -36,12 +36,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, LoadCursorW, PeekMessageW, PostMessageW,
     RegisterClassExW, SetCursor, SetCursorPos, SetForegroundWindow, SetMenuDefaultItem,
     SetWindowDisplayAffinity, SetWindowPos, SetWindowTextW, TrackPopupMenu, CS_HREDRAW, CS_VREDRAW,
-    WINDOWPLACEMENT,
+    IsZoomed, SendMessageW, MINMAXINFO, SM_CXMAXTRACK, SM_CXMINTRACK, SM_CYMAXTRACK, SM_CYMINTRACK,
+    WINDOWPLACEMENT, WM_GETMINMAXINFO,
     CW_USEDEFAULT, FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, FLASHW_TRAY,
     GWLP_HINSTANCE, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP,
     HTTOPLEFT, HTTOPRIGHT, MENU_ITEM_STATE, MFS_DISABLED, MFS_ENABLED, MF_BYCOMMAND, NID_READY,
     PM_NOREMOVE, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, SM_DIGITIZER,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, TPM_LEFTALIGN, TPM_RETURNCMD,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, TPM_LEFTALIGN, TPM_RETURNCMD,
     WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_NCLBUTTONDOWN, WM_SYSCOMMAND, WNDCLASSEXW,
 };
 
@@ -258,17 +259,50 @@ impl Window {
     #[inline]
     pub fn set_min_inner_size(&self, size: Option<Size>) {
         self.window_state_lock().min_size = size;
-        // Make windows re-check the window size bounds.
-        let size = self.inner_size();
-        self.request_inner_size(size.into());
+        self.recheck_size_bounds();
     }
 
     #[inline]
     pub fn set_max_inner_size(&self, size: Option<Size>) {
         self.window_state_lock().max_size = size;
-        // Make windows re-check the window size bounds.
-        let size = self.inner_size();
-        self.request_inner_size(size.into());
+        self.recheck_size_bounds();
+    }
+
+    /// Brings the window's size within its bounds, if it isn't: Windows itself applies them only
+    /// while the person drags an edge.
+    ///
+    /// The bounds are asked of the window as Windows does then, so a window whose app draws the
+    /// title bar can correct them. The size it has is left alone: asked for as a client size it
+    /// would be made an outer one with the standard frame, and grow by a title bar each time. A
+    /// maximized or minimized window is left as it is.
+    fn recheck_size_bounds(&self) {
+        let hwnd = self.hwnd();
+        let Ok(rect) = util::WindowArea::Outer.get_rect(hwnd) else { return };
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        unsafe {
+            if IsZoomed(hwnd) != 0 || util::is_minimized(hwnd) {
+                return;
+            }
+            let mut bounds: MINMAXINFO = mem::zeroed();
+            bounds.ptMinTrackSize =
+                POINT { x: GetSystemMetrics(SM_CXMINTRACK), y: GetSystemMetrics(SM_CYMINTRACK) };
+            bounds.ptMaxTrackSize =
+                POINT { x: GetSystemMetrics(SM_CXMAXTRACK), y: GetSystemMetrics(SM_CYMAXTRACK) };
+            SendMessageW(hwnd, WM_GETMINMAXINFO, 0, &mut bounds as *mut MINMAXINFO as LPARAM);
+            let (least, most) = (bounds.ptMinTrackSize, bounds.ptMaxTrackSize);
+            let (w, h) = (width.min(most.x).max(least.x), height.min(most.y).max(least.y));
+            if (w, h) != (width, height) {
+                SetWindowPos(
+                    hwnd,
+                    0,
+                    0,
+                    0,
+                    w,
+                    h,
+                    SWP_ASYNCWINDOWPOS | SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE,
+                );
+            }
+        }
     }
 
     #[inline]

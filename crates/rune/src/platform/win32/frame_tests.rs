@@ -9,7 +9,7 @@ use crate::titlebar::{Caption, CaptionButton, CaptionState};
 use crate::runtime::DragHit;
 
 use super::{
-    DragHitSync, HitWindow, UnframedAction, adjust_track_height, client_hit, custom_borders,
+    CustomFrame, DragHitSync, HitWindow, UnframedAction, adjust_track_height, client_hit, custom_borders,
     dpi_scaled_outer_size, drag_hit_code, nccalcsize_restored, outer_size, owned_button,
     unframed_action,
 };
@@ -379,4 +379,27 @@ fn standard_frame_borders_include_menu_bar_height_when_attached() {
             with_menu.top,
         );
     }
+}
+
+/// An app that sets its limits anew, such as with each page it shows, keeps its window's size as
+/// long as the size is within them.
+#[test]
+fn new_size_limits_leave_a_window_that_draws_its_own_title_bar_as_it_is() {
+    use winit::dpi::LogicalSize;
+    use winit::platform::windows::EventLoopBuilderExtWindows;
+    let event_loop = winit::event_loop::EventLoop::builder().with_any_thread(true).build().expect("an event loop");
+    let attributes = winit::window::Window::default_attributes().with_visible(false).with_inner_size(LogicalSize::new(640.0, 480.0));
+    #[allow(deprecated)]
+    let window = event_loop.create_window(attributes).expect("a window");
+    let _frame = CustomFrame::install(&window, 40.0, true).expect("the frame");
+    let before = window.outer_size();
+    for least in [300.0, 320.0, 340.0] {
+        window.set_min_inner_size(Some(LogicalSize::new(least, least)));
+        window.set_max_inner_size(Some(LogicalSize::new(3.0 * least, 3.0 * least)));
+        assert_eq!(window.outer_size(), before, "at least {least}");
+    }
+    window.set_max_inner_size(None::<LogicalSize<f64>>);
+    window.set_min_inner_size(Some(LogicalSize::new(700.0, 500.0)));
+    let size = window.inner_size().to_logical::<f64>(window.scale_factor());
+    assert!(size.width >= 700.0 && size.height >= 500.0, "{size:?} is below the new least size");
 }
