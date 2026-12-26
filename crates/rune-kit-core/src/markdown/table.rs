@@ -421,7 +421,9 @@ impl Renderer<'_> {
         let visible_rows = if windowed_body { t.rows.len() } else { t.rows.len().min(max_eager_rows) };
         let omitted_rows = t.rows.len() - visible_rows;
         let stationary_body = fixed.is_some() && s.table_body.is_some();
-        let mut frame = col().role(if fixed.is_some() { "" } else { "table" }).w_full();
+        // The fixed-width card supplies the table role; this inner layout box must not
+        // introduce an accessibility group between that table and its rows.
+        let mut frame = col().role(if fixed.is_some() { "none" } else { "table" }).w_full();
         if !stationary_body {
             frame = frame.padding(inset);
         }

@@ -85,6 +85,34 @@ fn table_viewport_frame_can_own_focus_and_scrolling_inside_the_stationary_card()
 }
 
 #[test]
+fn only_the_viewport_stands_between_a_table_and_its_rows_for_a_screen_reader() {
+    fn roles_in(node: &rune::rune_json::Value, role: &str) -> Option<Vec<String>> {
+        let children = node["children"].as_array().unwrap_or_default();
+        if node["role"].as_str() == Some(role) {
+            return Some(children.iter().map(|n| n["role"].as_str().unwrap_or_default().to_owned()).collect());
+        }
+        children.iter().find_map(|child| roles_in(child, role))
+    }
+    fn view(doc: &&'static str, _: &mut Cx<&'static str>) -> rune::El {
+        let style = MarkdownStyle::neutral(true).text_width(300.0).table_full_width(true);
+        let md = Markdown::new(*doc).scroll_wide(true).table_frame_with(|viewport, table| {
+            viewport.role(if table.overflows { "rowgroup" } else { "none" })
+        });
+        col().child(col().w(300.0).child(md.render(&style)))
+    }
+    let tree = |doc| {
+        let mut rt = Runtime::new(doc, view, (400.0, 400.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.accessibility_json()
+    };
+    let wide = tree("| Characteristics | Characteristics | Characteristics | Characteristics |\n|---|---|---|---|\n| Representation | Representation | Representation | Representation |\n");
+    assert_eq!(roles_in(&wide, "table").unwrap(), ["row-group"]);
+    assert_eq!(roles_in(&wide, "row-group").unwrap(), ["row", "row"]);
+    let narrow = tree("| Who | Role |\n|---|---|\n| Ada | Writer |\n");
+    assert_eq!(roles_in(&narrow, "table").unwrap(), ["row", "row"]);
+}
+
+#[test]
 fn collapsed_table_skips_body_and_caps_centered_bar() {
     struct State {
         collapsed: bool,
