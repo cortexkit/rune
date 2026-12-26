@@ -174,6 +174,35 @@ fn input_handover_keeps_the_composition_and_keys_bubble_after_the_field() {
     assert!(rt.state.search.preedit().is_none());
 }
 
+/// A page and the dialog over it can edit one draft through one `TextEdit`. The field that has the
+/// keyboard keeps it, whichever of the two comes first and however often the other is built again.
+#[test]
+fn two_fields_over_one_editor_leave_the_keyboard_where_it_is() {
+    #[derive(Default)]
+    struct Form { text: crate::TextEdit, tick: u32 }
+    fn view(s: &Form, _: &mut Cx<Form>) -> El {
+        let field = |key: &str| crate::text_input(&s.text, crate::TextStyle::new(14.0, 400.0))
+            .key(key).size(200.0, 40.0).on_edit(|s: &mut Form| &mut s.text);
+        col().key("root").size(240.0, 200.0)
+            .child(field("first").label(format!("{}", s.tick)))
+            .child(field("second"))
+    }
+    let mut rt = Runtime::new(Form::default(), view, (240.0, 200.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    for (key, typed) in [("second", "a"), ("first", "b"), ("second", "c")] {
+        rt.update(|_, tx| tx.focus(key, false));
+        for _ in 0..4 {
+            // Something else on the page changes, so both fields are built again.
+            rt.update(|s, _| s.tick += 1);
+            rt.frame(0.0);
+            assert_eq!(focused(&rt), key);
+            assert!(rt.state.text.focused, "the editor lost its focus");
+        }
+        press(&mut rt, Key::Text(typed.into()));
+    }
+    assert_eq!(rt.state.text.text, "abc");
+}
+
 #[test]
 fn focus_document_order_overrides_roving_and_activation() {
     let mut rt = runtime();

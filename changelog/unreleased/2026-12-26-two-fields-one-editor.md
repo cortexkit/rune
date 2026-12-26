@@ -1,0 +1,1 @@
+- Two text fields over one `TextEdit`, such as a page's field and the one of a dialog over it, no longer take the keyboard from each other.

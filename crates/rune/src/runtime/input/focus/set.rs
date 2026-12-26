@@ -298,10 +298,32 @@ impl RuntimeCore {
         }
         let prev = self.kbd.focus.path();
         let next = path.as_deref();
+        // Two fields can show one editor, as a page does with the dialog over it that writes the
+        // same draft. The editor holds one focus flag, which is the focused field's: the other
+        // field, passed first, would take it away, and with it the keyboard in the next commit.
+        let kept = next.and_then(|p| {
+            let history = |n: &Node| {
+                let input = n.cold.get()?.rare.get()?.input.as_deref()?;
+                (n.path == p).then(|| input.edit.weak_history())
+            };
+            if let Some(input) = self.commit.virtual_inputs.get(p) {
+                Some(input.edit.weak_history())
+            } else if let Some(inputs) = known_inputs {
+                inputs.iter().find_map(|&i| history(&self.tree.nodes[i]))
+            } else if self.tree.input_indices.is_fresh(self.tree.nodes_gen(), &self.tree.nodes) {
+                self.tree.input_indices.inputs.iter().find_map(|&i| history(&self.tree.nodes[i]))
+            } else {
+                self.tree.nodes.iter().find_map(history)
+            }
+        });
         if sync_all { self.kbd.synced_inputs_gen = self.kbd.synced_inputs_gen.wrapping_add(1); }
         let synced_gen = self.kbd.synced_inputs_gen;
         let synced_inputs = &mut self.kbd.synced_inputs;
         let mut sync_one = |p: &str, input: &mut crate::el::InputSpec, text_spec: Option<&mut crate::cold::SharedBox<crate::el::TextSpec>>, focused: bool| -> bool {
+            if !focused && input.access.is_some() && kept.as_ref().is_some_and(|kept| input.edit.matches_history(kept)) {
+                // It draws no caret of its own.
+                return std::mem::take(&mut input.edit.focused);
+            }
             let endpoint = prev == Some(p) || next == Some(p);
             let desired = focus_machine::SyncedInputFlags::of(input, focused);
             let mut flags_need_sync = false;
