@@ -157,3 +157,31 @@ fn a_document_without_the_hook_is_built_as_before() {
     assert_eq!(viewport.path, format!("{}/scroll", table.path));
     assert!(!viewport.focusable);
 }
+
+/// The role of each part right inside the first element with `role` that a screen reader is told of.
+fn roles_in(node: &serde_json::Value, role: &str) -> Option<Vec<String>> {
+    let parts = node["children"].as_array().map_or(&[][..], Vec::as_slice);
+    if node["role"] == role {
+        return Some(parts.iter().map(|part| part["role"].as_str().unwrap_or_default().to_owned()).collect());
+    }
+    parts.iter().find_map(|part| roles_in(part, role))
+}
+
+#[test]
+fn only_the_viewport_stands_between_a_table_and_its_rows_for_a_screen_reader() {
+    fn view(doc: &&'static str, _: &mut Cx<&'static str>) -> El {
+        let md = Markdown::new(*doc).scroll_wide(true).table_frame_with(|viewport, table| {
+            viewport.role(if table.overflows { "rowgroup" } else { "none" })
+        });
+        col().child(col().w(300.0).child(md.render(&style())))
+    }
+    let tree = |doc| {
+        let mut rt = Runtime::new(doc, view, (400.0, 400.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.accessibility_json()
+    };
+    let wide = tree(WIDE);
+    assert_eq!(roles_in(&wide, "table").unwrap(), ["row-group"]);
+    assert_eq!(roles_in(&wide, "row-group").unwrap(), ["row", "row"]);
+    assert_eq!(roles_in(&tree(NARROW), "table").unwrap(), ["row", "row"]);
+}

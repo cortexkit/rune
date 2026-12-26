@@ -1,0 +1,1 @@
+- A Markdown table under a known `text_width` no longer tells a screen reader of a group around its rows, which hid them from the table.

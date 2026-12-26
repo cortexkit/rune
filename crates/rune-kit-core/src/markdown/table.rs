@@ -338,7 +338,9 @@ impl Renderer<'_> {
             (widths, over)
         });
         let stationary_body = fixed.is_some() && s.table_body.is_some();
-        let mut frame = col().role(if fixed.is_some() { "" } else { "table" }).w_full();
+        // Under a known width `decor` is the table, and this box has no role: any role between
+        // a table and its rows hides the rows from a screen reader.
+        let mut frame = col().role(if fixed.is_some() { "none" } else { "table" }).w_full();
         if !stationary_body {
             frame = frame.padding(inset);
         }
