@@ -430,6 +430,11 @@ impl CompactCache {
         (self.final_entry.meta & VALID_BITS_MASK) == 0
     }
 
+    #[inline]
+    pub(crate) fn can_probe_leaf(&self, baseline: Option<f32>) -> bool {
+        self.final_entry.meta & FINAL_VALID_BIT == 0 || self.final_first_baseline() == baseline
+    }
+
     /// First baseline offset (from the node's top border edge) recorded by the latest valid
     /// `PerformLayout` cache entry, if any.
     #[inline(always)]

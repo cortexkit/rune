@@ -108,6 +108,10 @@ where
 {
     pub(crate) store: &'s mut LayoutStore,
     pub(crate) measure_leaf: F,
+    /// A size query can ask for a descendant's full layout to obtain its
+    /// baseline. Its temporary width must not replace the descendant boxes
+    /// that a cache hit on the parent will display.
+    pub(crate) measuring: bool,
     pub(crate) in_whole_rows_col: bool,
     pub(crate) container_ctx: Option<ContainerCtx>,
     pub(crate) computed_nodes: usize,
@@ -152,13 +156,17 @@ where
         let round_for_parent = core::mem::replace(&mut self.in_whole_rows_col, false);
         let prev_ctx = self.container_ctx.take();
         if inputs.run_mode == RunMode::PerformHiddenLayout {
-            self.store.clear_box_layout(u64::from(node_id) as usize);
+            if !self.measuring {
+                self.store.clear_box_layout(u64::from(node_id) as usize);
+            }
             let out = compute_hidden_layout(self, node_id);
             self.in_whole_rows_col = round_for_parent;
             self.container_ctx = prev_ctx;
             return out;
         }
 
+        let parent_measuring = self.measuring;
+        self.measuring |= inputs.run_mode == RunMode::ComputeSize;
         let mut out = compute_cached_layout(self, node_id, inputs, |view, node_id, inputs| {
             view.computed_nodes += 1;
             let idx = u64::from(node_id) as usize;
@@ -199,9 +207,11 @@ where
                                     };
                                     view.container_ctx =
                                         Some(ContainerCtx::new(node_id, &min_inputs));
+                                    let measuring = core::mem::replace(&mut view.measuring, true);
                                     let min_w = compute_flexbox_layout(view, node_id, min_inputs)
                                         .size
                                         .width;
+                                    view.measuring = measuring;
                                     let clamped_w = r.size.width.min(avail_w.max(min_w));
                                     if clamped_w < r.size.width {
                                         if inputs.run_mode == RunMode::ComputeSize
@@ -255,6 +265,7 @@ where
                 }
             }
         });
+        self.measuring = parent_measuring;
         self.in_whole_rows_col = round_for_parent;
         self.container_ctx = prev_ctx;
         if round_for_parent
@@ -324,7 +335,9 @@ where
 
     #[inline(always)]
     fn set_unrounded_layout(&mut self, node_id: NodeId, layout: &Layout) {
-        self.store.set_box_layout(u64::from(node_id) as usize, layout);
+        if !self.measuring {
+            self.store.set_box_layout(u64::from(node_id) as usize, layout);
+        }
     }
 
     #[inline(always)]
@@ -388,6 +401,14 @@ where
         let idx = u64::from(node_id) as usize;
         let store = &mut *self.store;
         let slot = &mut store.slots[idx];
+        // A container's final entry promises its child boxes are in the store.
+        // A probe never writes them. A leaf has no such boxes, so its result
+        // is reusable unless that would change the baseline we expose.
+        if self.measuring && input.run_mode == RunMode::PerformLayout
+            && (slot.child_len() != 0 || !slot.cache.can_probe_leaf(layout_output.baselines.first))
+        {
+            return;
+        }
         slot.cache
             .store(&mut slot.cache_overflow, &mut store.cache_overflows, input, layout_output);
     }
@@ -506,6 +527,9 @@ where
 
     #[inline(always)]
     fn set_detailed_grid_info(&mut self, node_id: NodeId, detailed_grid_info: DetailedGridInfo) {
+        if self.measuring {
+            return;
+        }
         self.store
             .grid_infos
             .insert(u64::from(node_id), DetailedLayoutInfo::Grid(Box::new(detailed_grid_info)));

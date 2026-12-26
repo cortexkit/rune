@@ -380,6 +380,7 @@ impl LayoutStore {
         let mut view = LayoutStoreView {
             store: self,
             measure_leaf,
+            measuring: false,
             in_whole_rows_col: false,
             container_ctx: None,
             computed_nodes: 0,
@@ -407,6 +408,7 @@ impl LayoutStore {
         let mut view = LayoutStoreView {
             store: self,
             measure_leaf,
+            measuring: false,
             in_whole_rows_col: false,
             container_ctx: None,
             computed_nodes: 0,

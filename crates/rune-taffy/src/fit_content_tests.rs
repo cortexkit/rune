@@ -107,6 +107,74 @@ fn wrapping_row(key: u64, dir: FlexDirection, wrap: FlexWrap, full_w: f32, min_w
 }
 
 #[test]
+fn measuring_a_baseline_row_cannot_replace_the_final_width_of_its_label() {
+    use crate::view::LayoutStoreView;
+    use taffy::tree::{LayoutPartialTree, RequestedAxis, RunMode, SizingMode};
+
+    let mut row = wrapping_row(10, FlexDirection::Row, FlexWrap::NoWrap, 256., 10.);
+    row.style.align_items = AlignItems::BASELINE;
+    let label = row.children.remove(0);
+    let column = NodeSpec {
+        key: 13,
+        style: Style {
+            flex_direction: FlexDirection::Column,
+            flex_grow: 1.,
+            min_size: Size { width: length(0.), height: auto() },
+            ..Style::DEFAULT
+        },
+        leaf: None,
+        children: vec![label],
+    };
+    row.children.insert(0, column);
+    let mut store = LayoutStore::new();
+    store.begin_commit();
+    let mut slots = Vec::new();
+    let (mut root, _) = sync_tree(&row, &mut store, &mut slots);
+    store.end_commit(&mut root, |me, s| slots[me as usize].1 = s);
+    let root = root.to_taffy();
+    let mut view = LayoutStoreView {
+        store: &mut store,
+        measure_leaf: |inputs, _, style: &CompactStyle| {
+            taffy::compute_leaf_layout(inputs, style, |_, _| 0., |known, _| {
+                Size { width: known.width.unwrap_or(256.), height: known.height.unwrap_or(16.) }
+            })
+        },
+        measuring: false,
+        in_whole_rows_col: false,
+        container_ctx: None,
+        computed_nodes: 0,
+    };
+    let input = |run_mode, width| LayoutInput {
+        run_mode,
+        sizing_mode: SizingMode::ContentSize,
+        axis: RequestedAxis::Both,
+        known_dimensions: Size { width: Some(width), height: None },
+        known_dimensions_are_definite: Size { width: true, height: false },
+        parent_size: Size::NONE,
+        available_space: Size { width: AvailableSpace::Definite(width), height: AvailableSpace::MaxContent },
+        ..LayoutInput::HIDDEN
+    };
+    let label = slots[2].1;
+    let final_size = input(RunMode::PerformLayout, 461.);
+    view.compute_child_layout(root, final_size);
+    assert_eq!(view.store.box_layout(label).w, 421.);
+    // A height probe for a narrow parent also asks for the first baseline.
+    // Its child performs layout even though the row only needs a size.
+    view.compute_child_layout(root, input(RunMode::ComputeSize, 40.));
+    let after_probe = view.computed_nodes;
+    view.compute_child_layout(root, final_size);
+    assert_eq!(view.computed_nodes, after_probe, "the wide row stayed cached");
+    assert_eq!(view.store.box_layout(slots[1].1).w, 421.);
+    assert_eq!(view.store.box_layout(label).w, 421.);
+    // At a real resize to the probed width, the narrow boxes must be
+    // written for the first time, not assumed to be already in place.
+    view.compute_child_layout(root, input(RunMode::PerformLayout, 40.));
+    assert_eq!(view.store.box_layout(label).w, 0.);
+    view.compute_child_layout(root, final_size);
+    assert_eq!(view.store.box_layout(label).w, 421.);
+}
+
+#[test]
 fn non_stretched_flex_row_in_column_clamps_to_fit_content() {
     for (align_items, align_self, expect_x) in [
         (AlignItems::FLEX_START, None, 0.0),
