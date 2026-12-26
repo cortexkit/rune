@@ -409,7 +409,7 @@ impl Panel {
     }
 
     pub fn adopt_window(window: &winit::window::Window, size: (f32, f32), native: &crate::MacWindowOptions, wide_color: bool) -> Option<Panel> {
-        let options = OverlayOptions { input: OverlayInput::All, keys: KeyPolicy::OnDemand, prewarm: native.launcher, ..Default::default() };
+        let options = OverlayOptions { input: OverlayInput::All, keys: native.panel_keys, prewarm: native.launcher, ..Default::default() };
         let behavior = native.panel_collection_behavior();
         let panel = Self::adopt_kind(window, crate::windows::PlaceRequest::at(size), true, &options, native.color_space, wide_color, None, true, behavior)?;
         let mut native = native.clone();

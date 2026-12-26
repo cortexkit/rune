@@ -312,6 +312,7 @@ pub struct MacWindowOptions {
     pub(crate) collection_behavior: Option<usize>,
     pub(crate) exclude_from_capture: Option<bool>,
     pub(crate) nonactivating_panel: bool,
+    pub(crate) panel_keys: crate::KeyPolicy,
     pub(crate) launcher: bool,
     pub(crate) corner_radius: Option<f32>,
     pub(crate) corner_curve_circular: bool,
@@ -330,7 +331,18 @@ impl MacWindowOptions {
     /// Use a key-taking NSPanel. Open/focus never activates the app or its other windows.
     pub fn nonactivating_panel(mut self, enabled: bool) -> Self {
         self.nonactivating_panel = enabled;
+        self.panel_keys = if enabled { crate::KeyPolicy::OnDemand } else { crate::KeyPolicy::None };
         if !enabled { self.launcher = false; }
+        self
+    }
+
+    /// Use a non-activating NSPanel that accepts clicks and drags but never
+    /// takes the keyboard. `open_inactive()` only affects the initial show;
+    /// this also covers later mouse presses and explicit focus requests.
+    pub fn pointer_panel(mut self) -> Self {
+        self.nonactivating_panel = true;
+        self.panel_keys = crate::KeyPolicy::None;
+        self.launcher = false;
         self
     }
 
