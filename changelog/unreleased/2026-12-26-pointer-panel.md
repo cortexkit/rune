@@ -1,0 +1,1 @@
+- On macOS, `MacWindowOptions::pointer_panel()` makes a floating panel that accepts clicks and drags without taking the keyboard from the active window.

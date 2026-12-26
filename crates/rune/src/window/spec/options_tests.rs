@@ -51,6 +51,18 @@ fn launcher_panel_defaults_to_move_to_active_space_without_can_join_all_spaces()
 }
 
 #[test]
+fn pointer_panel_leaves_keys_with_the_current_window() {
+    let panel = WindowOptions::launcher_panel().macos(|m| m.pointer_panel().level(3));
+    let native = panel.macos_options();
+    assert!(native.nonactivating_panel && !native.launcher);
+    assert_eq!(native.panel_keys, crate::KeyPolicy::None);
+    assert!(!panel.click_through, "the panel must still take pointer input");
+    let keyboard = native.nonactivating_panel(true);
+    assert_eq!(keyboard.panel_keys, crate::KeyPolicy::OnDemand);
+    assert_eq!(WindowOptions::launcher_panel().macos_options().panel_keys, crate::KeyPolicy::OnDemand);
+}
+
+#[test]
 fn overlay_and_non_launcher_panel_keep_can_join_all_spaces() {
     assert_valid_appkit_groups(OVERLAY_PANEL_COLLECTION_BEHAVIOR, "overlay default");
     assert_ne!(OVERLAY_PANEL_COLLECTION_BEHAVIOR & MAC_COLLECTION_CAN_JOIN_ALL_SPACES, 0);
