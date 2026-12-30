@@ -1,5 +1,5 @@
 use std::ffi::CStr;
-use std::os::raw::c_short;
+use std::os::raw::{c_int, c_short};
 use std::sync::Arc;
 use std::{mem, ptr};
 
@@ -17,6 +17,64 @@ pub enum ImeContextCreationError {
 
     /// Got null pointer from Xlib but without exact reason.
     Null,
+}
+
+/// Makes `call`, which waits for the input method's answer, and keeps the keys in
+/// order that come back meanwhile.
+///
+/// The input method hands every key it doesn't use back in a message, and Xlib then
+/// puts that key at the head of the event queue. That is right as long as the event
+/// loop reads one message at a time. But a call that waits for an answer reads all
+/// messages that came before it, so of several keys the last one would stand first,
+/// and quick typing would swap letters.
+unsafe fn in_key_order<R>(xconn: &Arc<XConnection>, call: impl FnOnce() -> R) -> R {
+    unsafe extern "C" fn any(
+        _display: *mut ffi::Display,
+        _event: *mut ffi::XEvent,
+        _arg: ffi::XPointer,
+    ) -> c_int {
+        1
+    }
+
+    // Whatever stands before this mark after the call was put there by it. No real
+    // message has neither a window nor a type.
+    let mut mark: ffi::XEvent = unsafe { mem::zeroed() };
+    mark.type_ = ffi::ClientMessage;
+    unsafe { (xconn.xlib.XPutBackEvent)(xconn.display, &mut mark) };
+
+    let result = call();
+
+    let mut returned = Vec::new();
+    let marked = loop {
+        let mut event: ffi::XEvent = unsafe { mem::zeroed() };
+        let found = unsafe {
+            (xconn.xlib.XCheckIfEvent)(xconn.display, &mut event, Some(any), ptr::null_mut())
+        };
+        if found == ffi::False {
+            break false;
+        }
+        if is_mark(&event) {
+            break true;
+        }
+        returned.push(event);
+    };
+    // The first one here came last, so it goes back first and ends up behind the
+    // others. Without the mark this was the whole queue, whose order stays.
+    if !marked {
+        returned.reverse();
+    }
+    for event in &mut returned {
+        unsafe { (xconn.xlib.XPutBackEvent)(xconn.display, event) };
+    }
+
+    result
+}
+
+fn is_mark(event: &ffi::XEvent) -> bool {
+    event.get_type() == ffi::ClientMessage && {
+        let message: &ffi::XClientMessageEvent = event.as_ref();
+        message.window == 0 && message.message_type == 0
+    }
 }
 
 /// The callback used by XIM preedit functions.
@@ -353,7 +411,7 @@ impl ImeContext {
 
     pub(crate) fn reset(&self, xconn: &Arc<XConnection>) -> Result<(), XError> {
         unsafe {
-            let committed = (xconn.xlib.Xutf8ResetIC)(self.ic);
+            let committed = in_key_order(xconn, || (xconn.xlib.Xutf8ResetIC)(self.ic));
             if !committed.is_null() {
                 (xconn.xlib.XFree)(committed.cast());
             }
@@ -385,12 +443,14 @@ impl ImeContext {
             )
             .expect("XVaCreateNestedList returned NULL");
 
-            (xconn.xlib.XSetICValues)(
-                self.ic,
-                ffi::XNPreeditAttributes_0.as_ptr() as *const _,
-                preedit_attr.ptr,
-                ptr::null_mut::<()>(),
-            );
+            in_key_order(xconn, || {
+                (xconn.xlib.XSetICValues)(
+                    self.ic,
+                    ffi::XNPreeditAttributes_0.as_ptr() as *const _,
+                    preedit_attr.ptr,
+                    ptr::null_mut::<()>(),
+                )
+            });
         }
     }
 }
