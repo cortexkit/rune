@@ -1,4 +1,4 @@
-use rune::{Color, Cx, El, Env, Ime, Key, KeyEvent, Mods, Runtime, TextEdit, TextStyle, col, text_input};
+use rune::{CaretStyle, Color, Cx, El, Env, Ime, Key, KeyEvent, Mods, Runtime, TextEdit, TextStyle, col, text_input};
 
 const CARET_COLOR: Color = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
 const SEL_COLOR: Color = Color { r: 0.2, g: 0.4, b: 0.9, a: 0.3 };
@@ -129,7 +129,7 @@ fn typing_caret_move_and_ime_keep_caret_visible_and_restart_cycle() {
 }
 
 #[test]
-fn unfocused_headless_selection_reduced_motion_os_off_and_opt_out_schedule_zero_wakes() {
+fn unfocused_headless_selection_os_off_and_opt_out_schedule_zero_wakes() {
     // 1. Headless runtime (no window_focus call): solid caret, zero wakes.
     let mut headless = Runtime::new(FieldState::focused("hello"), view, (240.0, 120.0), Env::new(true, 1.0));
     headless.frame(0.0);
@@ -172,25 +172,7 @@ fn unfocused_headless_selection_reduced_motion_os_off_and_opt_out_schedule_zero_
     assert_eq!(caret_quads(&rt), 1);
     assert!(rt.wake_deadline().is_some());
 
-    // 5. System reduced motion keeps caret solid with zero wakes.
-    rt.set_system_reduced_motion(true);
-    rt.frame(0.5);
-    assert_eq!(caret_quads(&rt), 1);
-    assert_eq!(rt.wake_deadline(), None, "system reduced motion schedules zero wakes");
-    rt.set_system_reduced_motion(false);
-    rt.frame(0.0);
-    assert!(rt.wake_deadline().is_some());
-
-    // 6. View-level cx.reduced_motion(true) keeps caret solid with zero wakes.
-    rt.update(|s, _| s.reduced = true);
-    rt.frame(0.5);
-    assert_eq!(caret_quads(&rt), 1);
-    assert_eq!(rt.wake_deadline(), None, "cx.reduced_motion schedules zero wakes");
-    rt.update(|s, _| s.reduced = false);
-    rt.frame(0.0);
-    assert!(rt.wake_deadline().is_some());
-
-    // 7. OS blink disabled (e.g. Windows INFINITE / Linux cursor-blink=false) keeps caret solid.
+    // 5. OS blink disabled (e.g. Windows INFINITE / Linux cursor-blink=false) keeps caret solid.
     rt.set_system_caret_blink(None);
     rt.frame(0.5);
     assert_eq!(caret_quads(&rt), 1);
@@ -199,11 +181,63 @@ fn unfocused_headless_selection_reduced_motion_os_off_and_opt_out_schedule_zero_
     rt.frame(0.0);
     assert!(rt.wake_deadline().is_some());
 
-    // 8. El::caret_blink(false) opt-out keeps caret solid with zero wakes.
+    // 6. El::caret_blink(false) opt-out keeps caret solid with zero wakes.
     rt.update(|s, _| s.blink = false);
     rt.frame(0.5);
     assert_eq!(caret_quads(&rt), 1);
     assert_eq!(rt.wake_deadline(), None, "El::caret_blink(false) schedules zero wakes");
+}
+
+/// Windows' "Animation effects" and its counterparts say nothing about the caret: each desktop has
+/// a setting of its own for the blink, and only that one stops it.
+#[test]
+fn reduced_motion_leaves_the_blink_to_the_systems_own_caret_setting() {
+    for from_view in [false, true] {
+        for cached in [false, true] {
+            let mut state = FieldState::focused("hello");
+            state.reduced = from_view;
+            state.cached = cached;
+            let mut rt = Runtime::new(state, view, (240.0, 120.0), Env::new(true, 1.0));
+            rt.set_system_reduced_motion(!from_view);
+            rt.set_system_caret_blink(Some((0.53, 0.53)));
+            rt.window_focus(true);
+            rt.frame(0.0);
+            assert_eq!(caret_quads(&rt), 1);
+            assert!((rt.wake_deadline().expect("blink wake armed") - 0.53).abs() < 1e-6);
+            rt.frame(0.53);
+            assert_eq!(caret_quads(&rt), 0, "the caret hides at the system's rate");
+            rt.frame(0.53);
+            assert_eq!(caret_quads(&rt), 1, "and comes back");
+
+            rt.set_system_caret_blink(None);
+            rt.frame(0.6);
+            assert_eq!(caret_quads(&rt), 1);
+            assert_eq!(rt.wake_deadline(), None, "blinking turned off keeps it steady");
+        }
+    }
+}
+
+#[test]
+fn reduced_motion_holds_a_pulsing_caret_solid() {
+    fn pulsing(s: &FieldState, _: &mut Cx<FieldState>) -> El {
+        text_input(&s.edit, TextStyle::new(14.0, 400.0))
+            .key("field")
+            .size(200.0, 40.0)
+            .caret(CARET_COLOR, SEL_COLOR)
+            .caret_style(CaretStyle::new().pulse(std::time::Duration::from_secs(1)))
+            .on_edit(|s: &mut FieldState| &mut s.edit)
+    }
+    let mut rt = Runtime::new(FieldState::focused("hello"), pulsing, (240.0, 120.0), Env::new(true, 1.0));
+    rt.set_system_reduced_motion(false);
+    rt.window_focus(true);
+    rt.frame(0.0);
+    assert!(rt.animating, "the pulse fades by itself");
+
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.25);
+    assert_eq!(caret_quads(&rt), 1, "at full opacity");
+    assert!(!rt.animating);
+    assert_eq!(rt.wake_deadline(), None);
 }
 
 #[test]

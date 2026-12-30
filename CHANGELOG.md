@@ -5,6 +5,8 @@ without a code change (goldens, layout, input), newest first, with the rev that 
 
 ## dev
 
+- **Reduced motion no longer stops the caret's blink.** The caret of a focused field (and of `El::caret_browsing` text) follows only the system's own caret setting: `GetCaretBlinkTime` on Windows, `cursor-blink` on Linux, and on macOS now also the accessibility setting for a non-blinking cursor. A `CaretStyle::pulse` still holds solid under reduced motion.
+
 - Hot reload (`rune/hot`, `rune dev`, and `scripts/rune-dev`): allow value-only `const` edits (primitives, `&str`, fixed arrays, slices, tuples, and literal values in pure value constructors when not used in layout/type/discriminant/`const fn`/`static` contracts) to patch live without a restart, and re-run `AppSpec::setup` / `OverlaySpec::setup` through the patch table on each live edit before the view recommits.
 
 - Added application-controlled playback (`AnimPlayback`, `AnimLoop`, `PlaybackClock`) for animated monochrome SVG icons via `El::icon_playback`, `El::icon_progress`, `El::live_icon_progress` (120 Hz `Live<f32>` scrubbing with `Tx::live_only()`), `InlineIcon::playback`/`progress`, and `PillStyle::icon_playback`/`icon_progress`, composing with `AnimRate` and respecting reduced motion.

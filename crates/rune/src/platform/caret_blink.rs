@@ -1,5 +1,6 @@
 //! Native caret blink timing: Windows `GetCaretBlinkTime`, macOS `NSUserDefaults`
-//! `NSTextInsertionPointBlinkPeriodOn` / `Off`, Linux XDG Settings portal
+//! `NSTextInsertionPointBlinkPeriodOn` / `Off` and the accessibility setting for a non-blinking
+//! cursor, Linux XDG Settings portal
 //! (`org.gnome.desktop.interface` `cursor-blink` and `cursor-blink-time`, falling back off the UI
 //! thread to `kdeglobals` `CursorBlinkRate` or GSettings), and 500 ms on / 500 ms off elsewhere.
 
@@ -85,9 +86,16 @@ pub(crate) fn windows_caret_blink(ms: u32) -> Option<CaretBlinkTiming> {
 
 /// Decodes macOS's `NSTextInsertionPointBlinkPeriodOn` / `NSTextInsertionPointBlinkPeriodOff`
 /// defaults (milliseconds). Missing keys default to AppKit's 560 ms; non-positive or non-finite
-/// values disable blinking (`None`).
+/// values disable blinking (`None`), as does the accessibility setting for a non-blinking cursor.
 #[cfg(any(test, target_os = "macos"))]
-pub(crate) fn macos_caret_blink(on_ms: Option<f64>, off_ms: Option<f64>) -> Option<CaretBlinkTiming> {
+pub(crate) fn macos_caret_blink(
+    on_ms: Option<f64>,
+    off_ms: Option<f64>,
+    prefers_steady: bool,
+) -> Option<CaretBlinkTiming> {
+    if prefers_steady {
+        return None;
+    }
     let on = on_ms.unwrap_or(MACOS_DEFAULT_BLINK_MS);
     let off = off_ms.unwrap_or(MACOS_DEFAULT_BLINK_MS);
     CaretBlinkTiming::from_millis(on, off)
@@ -164,6 +172,33 @@ pub(crate) fn current() -> Option<CaretBlinkTiming> {
     windows_caret_blink(ms)
 }
 
+/// Whether macOS's accessibility setting for a non-blinking text cursor is on.
+/// `AXPrefersNonBlinkingTextInsertionIndicator` exists since macOS 15, so it is looked up instead
+/// of linked; older systems have no such setting and answer `false`.
+#[cfg(target_os = "macos")]
+fn prefers_steady_caret() -> bool {
+    use std::sync::OnceLock;
+    type Prefers = unsafe extern "C" fn() -> objc2::runtime::Bool;
+    static PREFERS: OnceLock<Option<Prefers>> = OnceLock::new();
+    let prefers = PREFERS.get_or_init(|| {
+        // SAFETY: loads Apple's system framework once and keeps it for the process. The symbol,
+        // where it exists, is a C function without arguments that returns `BOOL`.
+        unsafe {
+            let framework = libc::dlopen(
+                c"/System/Library/Frameworks/Accessibility.framework/Accessibility".as_ptr(),
+                libc::RTLD_LAZY | libc::RTLD_LOCAL,
+            );
+            if framework.is_null() {
+                return None;
+            }
+            let found = libc::dlsym(framework, c"AXPrefersNonBlinkingTextInsertionIndicator".as_ptr());
+            (!found.is_null()).then(|| std::mem::transmute::<*mut libc::c_void, Prefers>(found))
+        }
+    });
+    // SAFETY: the pointer came from the framework above, which is never unloaded.
+    prefers.is_some_and(|prefers| unsafe { prefers() }.as_bool())
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn current() -> Option<CaretBlinkTiming> {
     use objc2::{msg_send, runtime::AnyObject};
@@ -184,6 +219,7 @@ pub(crate) fn current() -> Option<CaretBlinkTiming> {
         macos_caret_blink(
             read("NSTextInsertionPointBlinkPeriodOn"),
             read("NSTextInsertionPointBlinkPeriodOff"),
+            prefers_steady_caret(),
         )
     }
 }

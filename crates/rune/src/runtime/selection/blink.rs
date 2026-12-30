@@ -476,17 +476,25 @@ impl super::super::RuntimeCore {
         self.host.nonactivating_overlay || self.host.window_focused != Some(false)
     }
 
-    /// Whether this runtime's window and visibility state permit caret blinking or pulsing:
-    /// either natively focused (`window_focused == Some(true)`) or a non-activating
-    /// (`KeyPolicy::None`) overlay, while visible (`live.visible()`) with reduced motion off and
-    /// positive time scale. Headless runtimes and unfocused regular/key-taking windows stay steady
-    /// with zero wakes.
+    /// Whether this runtime's window and visibility state permit caret blinking: either natively
+    /// focused (`window_focused == Some(true)`) or a non-activating (`KeyPolicy::None`) overlay,
+    /// while visible (`live.visible()`) with positive time scale. Headless runtimes and unfocused
+    /// regular/key-taking windows stay steady with zero wakes.
+    ///
+    /// Reduced motion doesn't count: a hard blink moves nothing, and every desktop has a setting
+    /// of its own for it, which `system_caret_blink` holds.
     #[inline]
     pub(in crate::runtime) fn caret_blink_eligible(&self) -> bool {
         (self.host.window_focused == Some(true) || self.host.nonactivating_overlay)
             && self.frame.live.visible()
-            && !self.reduced_motion
             && self.time_scale > 0.0
+    }
+
+    /// Whether a [`CaretStyle::pulse`](crate::CaretStyle::pulse) may fade. Unlike a hard blink,
+    /// the fade is an animation, so reduced motion holds it solid.
+    #[inline]
+    pub(in crate::runtime) fn caret_pulse_eligible(&self) -> bool {
+        self.caret_blink_eligible() && !self.reduced_motion
     }
 
     /// Steps the caret blink/pulse state machine for an on-screen caret and schedules its next
@@ -502,9 +510,11 @@ impl super::super::RuntimeCore {
         let mode = (allow_blink && self.caret_blink_eligible())
             .then_some(self.host.system_caret_blink)
             .flatten()
-            .map(|timing| match pulse {
-                Some(period) if !period.is_zero() => BlinkMode::Pulse { period: period.as_secs_f64() },
-                _ => BlinkMode::Hard(timing),
+            .and_then(|timing| match pulse {
+                Some(period) if !period.is_zero() => self
+                    .caret_pulse_eligible()
+                    .then(|| BlinkMode::Pulse { period: period.as_secs_f64() }),
+                _ => Some(BlinkMode::Hard(timing)),
             });
         let Some(mode) = mode else {
             return 1.0;

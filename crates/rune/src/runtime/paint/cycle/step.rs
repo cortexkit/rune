@@ -697,7 +697,7 @@ impl RuntimeCore {
         let Some(cp) = &self.paint.keep.cycles.caret_pulse else {
             return if has_caret_pulse { Err("motion: a pulsing caret") } else { Ok(None) };
         };
-        if !has_caret_pulse || !self.caret_blink_eligible() || self.host.system_caret_blink.is_none() {
+        if !has_caret_pulse || !self.caret_pulse_eligible() || self.host.system_caret_blink.is_none() {
             return Err("motion: a pulsing caret (ineligible)");
         }
         if self.paint.keep.cycles.scrolls.iter().any(|sl| cp.rects.iter().any(|&(at, _)| sl.inst.contains(&at))) {

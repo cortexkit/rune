@@ -26,27 +26,37 @@ fn windows_caret_blink_handles_default_custom_clamp_and_infinite() {
 #[test]
 fn macos_caret_blink_handles_defaults_asymmetric_and_disabled() {
     assert_eq!(
-        macos_caret_blink(None, None),
+        macos_caret_blink(None, None, false),
         Some(CaretBlinkTiming { on: 0.56, off: 0.56 }),
         "unset keys default to AppKit 560 ms"
     );
     assert_eq!(
-        macos_caret_blink(Some(700.0), None),
+        macos_caret_blink(Some(700.0), None, false),
         Some(CaretBlinkTiming { on: 0.7, off: 0.56 })
     );
     assert_eq!(
-        macos_caret_blink(None, Some(400.0)),
+        macos_caret_blink(None, Some(400.0), false),
         Some(CaretBlinkTiming { on: 0.56, off: 0.4 })
     );
     assert_eq!(
-        macos_caret_blink(Some(800.0), Some(300.0)),
+        macos_caret_blink(Some(800.0), Some(300.0), false),
         Some(CaretBlinkTiming { on: 0.8, off: 0.3 })
     );
-    assert_eq!(macos_caret_blink(Some(560.0), Some(0.0)), None, "zero off disables blink");
-    assert_eq!(macos_caret_blink(Some(0.0), Some(560.0)), None, "zero on disables blink");
-    assert_eq!(macos_caret_blink(Some(-10.0), Some(560.0)), None);
-    assert_eq!(macos_caret_blink(Some(f64::NAN), Some(560.0)), None);
-    assert_eq!(macos_caret_blink(Some(f64::INFINITY), Some(560.0)), None);
+    assert_eq!(macos_caret_blink(Some(560.0), Some(0.0), false), None, "zero off disables blink");
+    assert_eq!(macos_caret_blink(Some(0.0), Some(560.0), false), None, "zero on disables blink");
+    assert_eq!(macos_caret_blink(Some(-10.0), Some(560.0), false), None);
+    assert_eq!(macos_caret_blink(Some(f64::NAN), Some(560.0), false), None);
+    assert_eq!(macos_caret_blink(Some(f64::INFINITY), Some(560.0), false), None);
+    assert_eq!(macos_caret_blink(None, None, true), None, "the accessibility setting keeps it steady");
+    assert_eq!(macos_caret_blink(Some(700.0), Some(300.0), true), None);
+}
+
+/// The setting itself is the machine's; this checks that asking for it works.
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_answers_whether_it_prefers_a_steady_caret() {
+    let steady = prefers_steady_caret();
+    assert!(!steady || current().is_none());
 }
 
 #[test]
