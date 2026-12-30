@@ -392,7 +392,7 @@ impl XimInner {
             if let Some(ref mut ic) = ctx {
                 if let Some(spot) = old_spot {
                     if spot.x != 0 || spot.y != 0 {
-                        ic.set_spot(&self.xlib, spot.x, spot.y);
+                        ic.set_spot(&self.xlib, self.display, spot.x, spot.y);
                     }
                 }
                 if is_allowed && self.focused_windows.contains(&window) {
@@ -602,7 +602,7 @@ impl XimManager {
             return;
         }
         if let Some(Some(ctx)) = self.inner.contexts.get_mut(&window) {
-            ctx.set_spot(&self.inner.xlib, x, y);
+            ctx.set_spot(&self.inner.xlib, self.inner.display, x, y);
             // SAFETY: `self.inner.display` is live.
             unsafe { (self.inner.xlib.XFlush)(self.inner.display) };
         }
@@ -643,7 +643,7 @@ impl XimManager {
                         }
                     } else {
                         ctx.set_allowed(false);
-                        ctx.reset(&self.inner.xlib);
+                        ctx.reset(&self.inner.xlib, self.inner.display);
                         ctx.unfocus(&self.inner.xlib);
                     }
                     // SAFETY: `self.inner.display` is live.

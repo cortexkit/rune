@@ -7,12 +7,32 @@ use rune_core::FxHashMap;
 use super::super::ImeEvent;
 use super::super::ffi::{
     XIMPreeditCallbacks, XIMPreeditDrawCallbackStruct, XIMPreeditNone, XIMPreeditNothing,
-    XIMStatusNone, XIMStatusNothing, XIMText, XPointer,
+    XEvent, XIMStatusNone, XIMStatusNothing, XIMText, XPointer,
 };
 use super::{
     AllowTransition, ImeContext, OwnedClientData, PreeditClientData, decode_xim_multibyte,
-    preedit_done_cb, preedit_draw_cb, preedit_start_cb,
+    preedit_done_cb, preedit_draw_cb, preedit_start_cb, replay_order,
 };
+
+#[test]
+fn synchronous_xim_replies_keep_key_order_and_leave_older_events_behind_them() {
+    use std::collections::VecDeque;
+
+    let restored = |raw: &[i32]| {
+        let mut queue: VecDeque<_> = raw.iter().map(|&kind| {
+            let mut event = XEvent::default();
+            event.type_ = kind;
+            event
+        }).collect();
+        for event in replay_order(|| queue.pop_front()) {
+            queue.push_front(event);
+        }
+        queue.into_iter().map(|event| unsafe { event.type_ }).collect::<Vec<_>>()
+    };
+    assert_eq!(restored(&[3, 2, 0, 33, 35]), [2, 3, 33, 35]);
+    assert_eq!(restored(&[0, 33, 35]), [33, 35]);
+    assert_eq!(restored(&[3, 2, 33, 35]), [3, 2, 33, 35]);
+}
 
 /// Two-page anonymous mapping whose second page is `PROT_NONE`, so placing bytes flush against
 /// the page boundary turns any 1-byte overread into an immediate fault.

@@ -13,6 +13,44 @@ use super::ffi::{
     XIMPreeditNothing, XIMStatusNothing, XIMStyle, XKeyEvent, XPoint, XPointer, XlibFfi,
 };
 
+/// Extracts the queue prefix Xlib prepended during one synchronous IM request, in the order
+/// in which to put it back. Without the marker, preserve the original order of every event.
+fn replay_order(mut next: impl FnMut() -> Option<ffi::XEvent>) -> Vec<ffi::XEvent> {
+    let mut prefix = Vec::new();
+    while let Some(event) = next() {
+        // SAFETY: An XEvent's first C field is its type. Zero is reserved for X protocol errors,
+        // which Xlib delivers to its error handler rather than placing in the event queue.
+        if unsafe { event.type_ } == 0 {
+            return prefix;
+        }
+        prefix.push(event);
+    }
+    prefix.reverse();
+    prefix
+}
+
+/// A synchronous XIM request may read several key replies before its own answer. Xlib prepends
+/// each returned key, so that prefix must be reversed before the event pump sees it.
+fn in_key_order<R>(xlib: &XlibFfi, display: *mut ffi::Display, call: impl FnOnce() -> R) -> R {
+    // SAFETY: The caller holds the event thread's live XIM Display; no other reader drains
+    // its queue. Each out-parameter is a writable XEvent that lives through the Xlib call.
+    let mut marker = ffi::XEvent::default();
+    unsafe { (xlib.XPutBackEvent)(display, &mut marker) };
+    let result = call();
+    let prefix = replay_order(|| unsafe {
+        if (xlib.XEventsQueued)(display, ffi::QUEUED_ALREADY) <= 0 {
+            return None;
+        }
+        let mut event = ffi::XEvent::default();
+        (xlib.XNextEvent)(display, &mut event);
+        Some(event)
+    });
+    for mut event in prefix {
+        unsafe { (xlib.XPutBackEvent)(display, &mut event) };
+    }
+    result
+}
+
 struct PreeditClientData {
     window: u32,
     sender: Sender<(u32, ImeEvent)>,
@@ -455,17 +493,17 @@ impl ImeContext {
         unsafe { (xlib.XUnsetICFocus)(self.ic) };
     }
 
-    pub(crate) fn reset(&self, xlib: &XlibFfi) {
+    pub(crate) fn reset(&self, xlib: &XlibFfi, display: *mut ffi::Display) {
         // SAFETY: `self.ic` is a live `XIC`; any returned string is freed via `XFree`.
         unsafe {
-            let committed = (xlib.Xutf8ResetIC)(self.ic);
+            let committed = in_key_order(xlib, display, || (xlib.Xutf8ResetIC)(self.ic));
             if !committed.is_null() {
                 (xlib.XFree)(committed.cast());
             }
         }
     }
 
-    pub(crate) fn set_spot(&mut self, xlib: &XlibFfi, x: c_short, y: c_short) {
+    pub(crate) fn set_spot(&mut self, xlib: &XlibFfi, display: *mut ffi::Display, x: c_short, y: c_short) {
         if self.spot.x == x && self.spot.y == y {
             return;
         }
@@ -479,12 +517,12 @@ impl ImeContext {
                 ptr::null::<c_void>(),
             );
             if !preedit_attrs.is_null() {
-                (xlib.XSetICValues)(
+                in_key_order(xlib, display, || (xlib.XSetICValues)(
                     self.ic,
                     c"preeditAttributes".as_ptr(),
                     preedit_attrs,
                     ptr::null::<c_void>(),
-                );
+                ));
                 (xlib.XFree)(preedit_attrs);
             }
         }
