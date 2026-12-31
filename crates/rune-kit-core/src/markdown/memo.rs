@@ -428,7 +428,7 @@ pub(super) fn diff_count(root: &Block) -> usize { count_blocks(root, |b| usize::
 pub(super) fn has_table(root: &Block) -> bool { count_blocks(root, |b| usize::from(matches!(b, Block::Table(_)))) > 0 }
 pub(super) fn task_count(root: &Block) -> usize { count_blocks(root, |b| match b { Block::List { items, .. } => items.len(), _ => 0 }) }
 
-fn inline_images(map: Option<&BlockMap>) -> &[(u32, u32)] { match map { Some(BlockMap::Inline(m)) => &m.1, _ => &[] } }
+fn inline_images(map: Option<&BlockMap>) -> &[(u32, u32)] { match map { Some(BlockMap::Inline(m)) => m.images(), _ => &[] } }
 fn quote_child_maps(map: Option<&BlockMap>) -> &[BlockMap] { match map { Some(BlockMap::Quote(m, _)) => m.as_slice(), _ => &[] } }
 fn quote_meta(map: Option<&BlockMap>) -> &QuoteMeta { match map { Some(BlockMap::Quote(_, qm)) => qm, _ => &QuoteMeta::PLAIN } }
 fn list_item_maps(map: Option<&BlockMap>) -> &[Vec<BlockMap>] { match map { Some(BlockMap::List(m)) => m.as_slice(), _ => &[] } }
@@ -449,7 +449,7 @@ pub(super) fn precompute_row(cells: &[Inline], maps: &[SpanMap]) -> PreRow {
     cells.len().hash(&mut h);
     let (mut flags, mut links) = (0u8, Vec::new());
     for (j, c) in cells.iter().enumerate() {
-        scan_inline(c, maps.get(j).map_or(&[][..], |m| &*m.1), &mut h, &mut flags, &mut links);
+        scan_inline(c, maps.get(j).map_or(&[][..], |m| m.images()), &mut h, &mut flags, &mut links);
     }
     PreRow { digest: h.finish128(), flags, links: links.into_boxed_slice() }
 }

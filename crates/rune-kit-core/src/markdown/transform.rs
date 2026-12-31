@@ -423,7 +423,13 @@ fn remap_span_map(
     transformed_len: usize,
     base_raw: usize,
 ) -> SpanMap {
-    let mut out_map = SpanMap(Vec::with_capacity(map.0.len()), map.1.clone());
+    let mut out_map = SpanMap::default();
+    out_map.0.reserve_exact(map.0.len());
+    out_map.set_packed_images(map.images().into());
+    for &(out, backslash) in map.escapes() {
+        let authored = map_point_start(edits, (backslash as usize).min(transformed_len), raw_len);
+        out_map.mark_escape(out as usize, base_raw + authored);
+    }
     let mut ei = 0usize;
     let mut prev_start = 0usize;
     for entry in &map.0 {
@@ -480,6 +486,9 @@ fn remap_span_map(
                 let o1 = out.start + (ov_end - t0);
                 if e.raw.start < e.raw.end && o0 < o1 {
                     out_map.push_raw(base_raw + e.raw.start..base_raw + e.raw.end, o0..o1);
+                    if e.raw.len() == o1 - o0 {
+                        out_map.mark_replacement(o0..o1);
+                    }
                 }
                 pos = ov_end;
             }

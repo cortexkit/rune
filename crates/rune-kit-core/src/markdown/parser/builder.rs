@@ -497,7 +497,7 @@ fn trim_trailing_empty_cells(cells: &mut Vec<Inline>, maps: &mut Vec<SpanMap>) {
             && inl.spans.is_empty()
             && inl.links.is_empty()
             && map.0.is_empty()
-            && map.1.is_empty()
+            && map.images().is_empty()
         {
             cells.pop();
             maps.pop();

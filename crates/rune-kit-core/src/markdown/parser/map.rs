@@ -53,13 +53,19 @@ impl SpanMapEntry {
     }
 }
 
-/// Maps source UTF-8 byte ranges to rendered text UTF-8 byte ranges, plus any inline-image
-/// alt-text byte ranges in the rendered text (empty for almost all blocks).
+/// Maps source UTF-8 byte ranges to rendered text UTF-8 byte ranges.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::markdown) struct SpanMap(
     pub(in crate::markdown) Vec<SpanMapEntry>,
-    pub(in crate::markdown) Box<[(u32, u32)]>,
+    Option<Box<SpanMapExtras>>,
 );
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct SpanMapExtras {
+    images: Box<[(u32, u32)]>,
+    replacements: Vec<(u32, u32)>,
+    escapes: Vec<(u32, u32)>,
+}
 
 impl SpanMap {
     pub(in crate::markdown) fn push(&mut self, src: Range<usize>, out: Range<usize>) {
@@ -125,10 +131,6 @@ impl SpanMap {
     }
 
     pub(in crate::markdown) fn set_images(&mut self, images: &[(usize, usize)]) {
-        if images.is_empty() {
-            self.1 = Box::new([]);
-            return;
-        }
         let packed: Vec<(u32, u32)> = images
             .iter()
             .filter_map(|&(a, b)| {
@@ -136,18 +138,80 @@ impl SpanMap {
                 (a < b).then_some((a, b))
             })
             .collect();
-        self.1 = packed.into_boxed_slice();
+        self.set_packed_images(packed.into_boxed_slice());
+    }
+
+    pub(in crate::markdown) fn images(&self) -> &[(u32, u32)] {
+        self.1.as_deref().map_or(&[], |extras| &extras.images)
+    }
+
+    pub(in crate::markdown) fn set_packed_images(&mut self, images: Box<[(u32, u32)]>) {
+        if !images.is_empty() || self.1.is_some() {
+            self.1.get_or_insert_with(Default::default).images = images;
+        }
+    }
+
+    pub(in crate::markdown) fn replacements(&self) -> &[(u32, u32)] {
+        self.1.as_deref().map_or(&[], |extras| &extras.replacements)
+    }
+
+    pub(in crate::markdown) fn escapes(&self) -> &[(u32, u32)] {
+        self.1.as_deref().map_or(&[], |extras| &extras.escapes)
+    }
+
+    /// Records a drawn escaped byte and the authored position of its preceding backslash.
+    pub(in crate::markdown) fn mark_escape(&mut self, out: usize, backslash: usize) {
+        if let (Ok(out), Ok(backslash)) = (u32::try_from(out), u32::try_from(backslash)) {
+            self.1.get_or_insert_with(Default::default).escapes.push((out, backslash));
+        }
+    }
+
+    /// Remaps the authored backslashes when a cached fragment moves into the full document.
+    pub(in crate::markdown) fn remap_escape_sources(
+        &mut self,
+        remap: impl Fn(usize) -> Option<usize>,
+    ) -> Option<()> {
+        if let Some(extras) = &mut self.1 {
+            for (_, src) in &mut extras.escapes {
+                *src = u32::try_from(remap(*src as usize)?).ok()?;
+            }
+        }
+        Some(())
+    }
+
+    pub(in crate::markdown) fn strip_escape_prefix(&mut self, len: u32) {
+        if let Some(extras) = &mut self.1 {
+            extras.escapes.retain_mut(|(out, _)| {
+                let Some(shifted) = out.checked_sub(len) else { return false; };
+                *out = shifted;
+                true
+            });
+        }
+    }
+
+    /// Marks a replacement whose source and drawn lengths happen to match, but whose bytes
+    /// cannot be mapped one at a time.
+    pub(in crate::markdown) fn mark_replacement(&mut self, out: Range<usize>) {
+        if let (Ok(a), Ok(b)) = (u32::try_from(out.start), u32::try_from(out.end))
+            && a < b
+        {
+            self.1.get_or_insert_with(Default::default).replacements.push((a, b));
+        }
     }
 
     #[inline]
     pub(in crate::markdown) fn heap_bytes(&self) -> usize {
-        self.0.capacity() * size_of::<SpanMapEntry>() + self.1.len() * size_of::<(u32, u32)>()
+        self.0.capacity() * size_of::<SpanMapEntry>()
+            + self.1.as_deref().map_or(0, |extras| {
+                size_of::<SpanMapExtras>()
+                    + (extras.images.len() + extras.replacements.capacity() + extras.escapes.capacity()) * size_of::<(u32, u32)>()
+            })
     }
 
     #[cfg(test)]
     pub(in crate::markdown) fn from_ranges(entries: Vec<(Range<usize>, Range<usize>)>) -> Self {
         let packed = entries.into_iter().filter_map(|(s, o)| SpanMapEntry::new(s, o)).collect();
-        Self(packed, Box::new([]))
+        Self(packed, None)
     }
 
     pub(in crate::markdown) fn truncate_out(&mut self, len: usize) {
@@ -165,16 +229,20 @@ impl SpanMap {
             }
             e.src_start < e.src_end && e.out_start < e.out_end
         });
-        if !self.1.is_empty() {
-            let kept: Vec<(u32, u32)> = self
-                .1
+        if let Some(extras) = &mut self.1 {
+            let kept: Vec<(u32, u32)> = extras.images
                 .iter()
                 .filter_map(|&(a, b)| {
                     let (a, b) = (a.min(len), b.min(len));
                     (a < b).then_some((a, b))
                 })
                 .collect();
-            self.1 = kept.into_boxed_slice();
+            extras.images = kept.into_boxed_slice();
+            extras.replacements.retain_mut(|(a, b)| {
+                *b = (*b).min(len);
+                *a < *b
+            });
+            extras.escapes.retain(|(out, _)| *out < len);
         }
     }
 
@@ -184,6 +252,7 @@ impl SpanMap {
         }
         let Ok(delta) = u32::try_from(offset) else {
             self.0.clear();
+            if let Some(extras) = &mut self.1 { extras.escapes.clear(); }
             return;
         };
         self.0.retain_mut(|e| {
@@ -194,6 +263,13 @@ impl SpanMap {
             e.src_end = end;
             true
         });
+        if let Some(extras) = &mut self.1 {
+            extras.escapes.retain_mut(|(_, src)| {
+                let Some(shifted) = src.checked_add(delta) else { return false; };
+                *src = shifted;
+                true
+            });
+        }
     }
 }
 

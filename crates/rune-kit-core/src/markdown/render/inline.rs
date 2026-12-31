@@ -796,7 +796,7 @@ impl Renderer<'_> {
         // greedy breaks on an actively growing streaming tail so earlier closed lines stay put
         // until the paragraph closes, then applies total-fit justification.
         let (mut spans, span_styles) = self.spans_resolved_with_shortcuts(&resolved, &code_ranges, &shortcuts, &link_pills, style);
-        let images = map.map_or(&[][..], |m| &*m.1);
+        let images = map.map_or(&[][..], |m| m.images());
         let mut decor = self.inline_decorations(kind, &resolved, images, &shortcuts, style, color);
         if let Some(d) = &mut decor {
             spans.append(&mut d.spans);

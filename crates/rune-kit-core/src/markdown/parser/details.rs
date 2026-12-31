@@ -370,9 +370,9 @@ fn strip_inline_out_prefix(inl: &mut Inline, map: &mut SpanMap, cut: usize) {
         e.out_end -= cut_u32;
         e.src_start < e.src_end && e.out_start < e.out_end
     });
-    if !map.1.is_empty() {
+    if !map.images().is_empty() {
         let kept: Vec<(u32, u32)> = map
-            .1
+            .images()
             .iter()
             .filter_map(|&(a, b)| {
                 if b <= cut_u32 {
@@ -383,8 +383,9 @@ fn strip_inline_out_prefix(inl: &mut Inline, map: &mut SpanMap, cut: usize) {
                 (a < b).then_some((a, b))
             })
             .collect();
-        map.1 = kept.into_boxed_slice();
+        map.set_packed_images(kept.into_boxed_slice());
     }
+    map.strip_escape_prefix(cut_u32);
 }
 
 /// Trims leading ASCII whitespace only, preserving `U+202F` inline-code padding.
@@ -468,7 +469,7 @@ fn remap_span_map(
             out.push_checked(s0..s_max, o_start..o_end, orig_bytes, out_bytes);
         }
     }
-    out.1 = map.1.clone();
+    out.set_packed_images(map.images().into());
     out
 }
 

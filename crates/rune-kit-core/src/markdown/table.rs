@@ -672,7 +672,7 @@ impl Renderer<'_> {
                 Align::End if dir.is_some() && dir != table_dir => Align::Start,
                 a => a,
             };
-            let images = maps.get(j).map_or(&[][..], |m| &*m.1);
+            let images = maps.get(j).map_or(&[][..], |m| m.images());
             let child = if inl.spans.is_empty()
                 && inl.links.is_empty()
                 && images.is_empty()

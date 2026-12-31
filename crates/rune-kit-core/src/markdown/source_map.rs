@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use super::cache::doc_cached_for_render;
 use super::parser::{BlockMap, SpanMap};
-use super::{Dialect, InputTransform};
+use super::{Block, Dialect, Inline, InputTransform, find::inline_isolate_marks};
 
 /// Callback supplied to [`Markdown::copy_source_with`](super::Markdown::copy_source_with).
 pub(super) type CopySourceWithFn =
@@ -21,6 +21,7 @@ pub(super) type CopySourceWithFn =
 #[derive(Clone, Debug, Default)]
 pub struct MarkdownSourceMap {
     maps: Rc<Vec<BlockMap>>,
+    blocks: Option<Rc<Vec<Block>>>,
     names: Vec<String>,
     chunked: bool,
     windowed: bool,
@@ -47,9 +48,10 @@ impl MarkdownSourceMap {
     }
 
     fn new_impl(src: &str, dialect: Dialect, transform: Option<&InputTransform>) -> Self {
-        let ((_, _, _, _, maps), _) = doc_cached_for_render(src, dialect, transform, false);
+        let ((blocks, _, _, _, maps), _) = doc_cached_for_render(src, dialect, transform, false);
         Self {
             maps,
+            blocks: Some(blocks),
             names: Vec::new(),
             chunked: false,
             windowed: false,
@@ -58,11 +60,12 @@ impl MarkdownSourceMap {
 
     pub(super) fn from_parts(
         maps: Rc<Vec<BlockMap>>,
+        blocks: Option<Rc<Vec<Block>>>,
         names: Vec<String>,
         chunked: bool,
         windowed: bool,
     ) -> Self {
-        Self { maps, names, chunked, windowed }
+        Self { maps, blocks, names, chunked, windowed }
     }
 
     /// Maps a drawn UTF-8 byte offset inside the selectable text at `path` (relative to the
@@ -70,15 +73,16 @@ impl MarkdownSourceMap {
     ///
     /// At a hidden-syntax boundary (or unmapped inline-code padding), `end == false` snaps forward
     /// to the next drawn character's first source byte and `end == true` snaps backward to just
-    /// past the previous drawn character's last source byte. Inside a non-1:1 atomic unit (such as
-    /// an escape, entity, inline math, inline HTML, or inline image alt text), `end == false`
-    /// returns the unit's start byte and `end == true` returns its end byte.
+    /// past the previous drawn character's last source byte. Inside an indivisible unit (an
+    /// escape, entity, [`InputTransform`] replacement, inline math, HTML, or image alt text),
+    /// `end == false` returns the unit's start byte and `end == true` returns its end byte.
     ///
     /// Returns `None` when `path` does not name a mapped Markdown text or when that text has no
-    /// mapped source bytes.
+    /// mapped source bytes. Whole-document diff lines containing tabs are not mapped: their drawn
+    /// byte offsets depend on whether the selected code font expands tabs into padding.
     pub fn source_offset(&self, path: &str, drawn_offset: usize, end: bool) -> Option<usize> {
         let map = self.span_map_for(path)?;
-        span_source_offset(map, drawn_offset, end)
+        map.source_offset(drawn_offset, end)
     }
 
     /// Maps a non-empty drawn UTF-8 byte `range` inside the selectable text at `path` to its
@@ -91,9 +95,9 @@ impl MarkdownSourceMap {
             return None;
         }
         let map = self.span_map_for(path)?;
-        let start = span_source_offset(map, range.start, false)?;
-        let end = span_source_offset(map, range.end, true)?;
-        (start <= end).then_some(start..end)
+        let start = map.source_offset(range.start, false)?;
+        let end = map.source_offset(range.end, true)?;
+        (start < end).then_some(start..end)
     }
 
     /// Maps the first and last selected texts of `sel` (whose paths are relative to the `Markdown`
@@ -109,7 +113,7 @@ impl MarkdownSourceMap {
         (start <= end).then_some(start..end)
     }
 
-    fn span_map_for(&self, path: &str) -> Option<&SpanMap> {
+    fn span_map_for(&self, path: &str) -> Option<LeafMap<'_>> {
         let rel = if self.windowed || self.names.is_empty() {
             path.strip_prefix("vblocks/").unwrap_or(path)
         } else {
@@ -132,7 +136,8 @@ impl MarkdownSourceMap {
             let (head, tail) = stripped.split_once('/').unwrap_or((stripped, ""));
             (parse_prefixed_index(head, 'b')?, tail)
         };
-        resolve_block_map(self.maps.get(block_idx)?, rest)
+        let block = self.blocks.as_ref().and_then(|b| b.get(block_idx));
+        resolve_block_map(self.maps.get(block_idx)?, block, rest)
     }
 }
 
@@ -152,35 +157,91 @@ fn strip_chunk_prefix(path: &str) -> &str {
     tail
 }
 
-fn resolve_block_map<'a>(mut cur: &'a BlockMap, rest: &str) -> Option<&'a SpanMap> {
+enum LeafMap<'a> {
+    Plain(&'a SpanMap),
+    Inline(&'a SpanMap, &'a Inline),
+    DiffLine(&'a SpanMap, Range<usize>),
+}
+
+impl LeafMap<'_> {
+    fn source_offset(&self, mut offset: usize, end: bool) -> Option<usize> {
+        let spans = match self {
+            Self::Plain(spans) => *spans,
+            Self::Inline(spans, inline) => {
+                // The authored map predates the outer El::isolate marks, which are three bytes
+                // each. The parser's inner code padding is already accounted for by its spans.
+                for insert in inline_isolate_marks(inline) {
+                    offset -= offset.saturating_sub(insert as usize).min(3);
+                }
+                spans
+            }
+            Self::DiffLine(spans, line) => {
+                offset = line.start + offset.min(line.len());
+                spans
+            }
+        };
+        span_source_offset(spans, offset, end)
+    }
+}
+
+fn resolve_block_map<'a>(
+    mut cur: &'a BlockMap,
+    mut block: Option<&'a Block>,
+    rest: &str,
+) -> Option<LeafMap<'a>> {
     let mut segs = rest.split('/').filter(|s| !s.is_empty());
     loop {
         match cur {
-            BlockMap::Inline(m)
-            | BlockMap::Code(m)
-            | BlockMap::Diff { map: m, .. }
-            | BlockMap::DeepTail { map: m, .. } => return Some(m),
+            BlockMap::Inline(m) => return Some(match block {
+                Some(Block::Para(inline) | Block::Heading(_, inline)) => LeafMap::Inline(m, inline),
+                _ => LeafMap::Plain(m),
+            }),
+            BlockMap::Diff { map, .. } => {
+                let Some(Block::Diff(code)) = block else { return Some(LeafMap::Plain(map)); };
+                let wanted = segs.find_map(|s| parse_prefixed_index(s, 'l'))?;
+                let mut start = 0;
+                for (n, line) in code.split('\n').enumerate() {
+                    if n == wanted {
+                        let line = line.strip_suffix('\r').unwrap_or(line);
+                        // Tab expansion depends on the code font; a path and offset alone do not
+                        // tell us whether this particular line was expanded.
+                        return (!line.is_empty() && !line.contains('\t'))
+                            .then_some(LeafMap::DiffLine(map, start..start + line.len()));
+                    }
+                    start += line.len() + 1;
+                }
+                return None;
+            }
+            BlockMap::Code(m) | BlockMap::DeepTail { map: m, .. } => return Some(LeafMap::Plain(m)),
             BlockMap::Quote(children, _) => {
                 let idx = segs.find_map(|s| parse_prefixed_index(s, 'b'))?;
                 cur = children.get(idx)?;
+                block = match block { Some(Block::Quote(children)) => children.get(idx), _ => None };
             }
             BlockMap::List(items) => {
                 let item_idx = segs.find_map(|s| parse_prefixed_index(s, 'i'))?;
                 let blk_idx = segs.find_map(|s| parse_prefixed_index(s, 'b'))?;
                 cur = items.get(item_idx)?.get(blk_idx)?;
+                block = match block {
+                    Some(Block::List { items, .. }) => items.get(item_idx)?.get(blk_idx),
+                    _ => None,
+                };
             }
             BlockMap::Table(table) => {
-                let row_maps = loop {
+                let (row_maps, row) = loop {
                     let seg = segs.next()?;
                     if seg == "th" {
-                        break &table.head;
+                        break (&table.head, None);
                     }
                     if let Some(r) = parse_prefixed_index(seg, 'r') {
-                        break table.rows.get(r)?;
+                        break (table.rows.get(r)?, Some(r));
                     }
                 };
                 let col_idx = segs.find_map(|s| parse_prefixed_index(s, 'c'))?;
-                return row_maps.get(col_idx);
+                let map = row_maps.get(col_idx)?;
+                let Some(Block::Table(table)) = block else { return Some(LeafMap::Plain(map)); };
+                let cells = match row { Some(row) => table.rows.get(row)?, None => &table.head };
+                return Some(LeafMap::Inline(map, cells.get(col_idx)?));
             }
             BlockMap::None => return None,
         }
@@ -191,7 +252,7 @@ fn span_source_offset(map: &SpanMap, mut drawn_offset: usize, end: bool) -> Opti
     if map.0.is_empty() {
         return None;
     }
-    for &(a, b) in map.1.iter() {
+    for &(a, b) in map.images().iter().chain(map.replacements()) {
         let (a, b) = (a as usize, b as usize);
         if a < drawn_offset && drawn_offset < b {
             drawn_offset = if end { b } else { a };
@@ -199,6 +260,9 @@ fn span_source_offset(map: &SpanMap, mut drawn_offset: usize, end: bool) -> Opti
         }
     }
     if !end {
+        if let Some(&(_, backslash)) = map.escapes().iter().find(|&&(out, _)| out as usize == drawn_offset) {
+            return Some(backslash as usize);
+        }
         let idx = map.0.partition_point(|e| (e.out_end as usize) <= drawn_offset);
         let Some(e) = map.0.get(idx) else {
             return map.0.last().map(|last| last.src_end as usize);

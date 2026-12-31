@@ -145,7 +145,7 @@ fn match_tail(parsed: &Parsed, fence_start: usize, body_start: usize, visible_le
         (Block::Mermaid(s), BlockMap::Code(m)) => (CodeKind::Mermaid, s.as_str(), m),
         _ => return None,
     };
-    if code.len() != visible_len || !map.1.is_empty() { return None; }
+    if code.len() != visible_len || !map.images().is_empty() || !map.replacements().is_empty() { return None; }
     let map_ok = if visible_len == 0 { map.0.is_empty() } else {
         matches!(map.0.as_slice(), [e] if e.src_start as usize == body_start
             && e.src_end as usize == body_start + visible_len && e.out_start == 0 && e.out_end as usize == visible_len)

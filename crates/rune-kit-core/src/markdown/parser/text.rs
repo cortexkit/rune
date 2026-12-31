@@ -49,6 +49,15 @@ pub(super) fn push_plain_inline_text(b: &mut Builder, raw: &str, t: &str, range:
     }
     let start = inl.1.text.len();
     inl.1.text.push_str(t);
+    // The parser starts an escaped punctuation event after the backslash. Selection includes the
+    // backslash, but find must still point at only the bytes that produced visible characters.
+    if t.as_bytes().first().is_some_and(u8::is_ascii_punctuation)
+        && range.start.checked_sub(1).is_some_and(|prev| raw.as_bytes().get(prev) == Some(&b'\\'))
+        && raw.get(range.clone()) == Some(t)
+        && raw.as_bytes()[..range.start].iter().rev().take_while(|&&b| b == b'\\').count() % 2 == 1
+    {
+        inl.3.mark_escape(start, range.start - 1);
+    }
     inl.3.push_checked(range, start..inl.1.text.len(), raw.as_bytes(), inl.1.text.as_bytes());
 }
 

@@ -375,7 +375,7 @@ impl Renderer<'_> {
                                         && source.is_some_and(|s| s.verbatim)
                                         && !code.is_empty()
                                 })
-                                .and_then(|stream| match code_map.map(|m| (m.0.as_slice(), m.1.is_empty())) {
+                                .and_then(|stream| match code_map.map(|m| (m.0.as_slice(), m.images().is_empty() && m.replacements().is_empty())) {
                                     Some(([e], true))
                                         if e.out_start == 0
                                             && e.out_end as usize == code.len()

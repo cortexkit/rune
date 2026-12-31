@@ -331,7 +331,7 @@ fn remap_span_map(map: &mut SpanMap, prefix_len: usize, tail_start: usize) -> Op
         entry.src_start = u32::try_from(s).ok()?;
         entry.src_end = u32::try_from(e).ok()?;
     }
-    Some(())
+    map.remap_escape_sources(|off| remap_offset(off, prefix_len, tail_start))
 }
 
 fn remap_block_map(root: &mut BlockMap, prefix_len: usize, tail_start: usize) -> Option<()> {

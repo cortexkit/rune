@@ -158,7 +158,7 @@ impl MirroredRow {
             .iter()
             .map(|c| c.text.len() + c.spans.len() * 12 + c.links.len() * 40)
             .sum::<usize>()
-            + maps.iter().map(|m| m.0.len() * 16 + m.1.len() * 8).sum::<usize>()
+            + maps.iter().map(SpanMap::heap_bytes).sum::<usize>()
             + 64;
         Self { cells: cells.to_vec(), maps: maps.to_vec(), pre: pre.cloned(), heap_bytes }
     }

@@ -141,7 +141,7 @@ fn unexpand_tab_offset(drawn: usize, tabs: &[TabPad]) -> usize {
 /// `El::isolate` mark (matching `El::isolate`'s bounds, char-boundary, and first-writer-wins
 /// disjointness checks on `inline_dir_and_units`'s start-sorted runs). Touching runs `a..b` and
 /// `b..c` emit `b` twice so both the closing PDI and opening LRI are counted.
-fn inline_isolate_marks(inl: &Inline) -> Vec<u32> {
+pub(in crate::markdown) fn inline_isolate_marks(inl: &Inline) -> Vec<u32> {
     let (_, runs) = bidi::inline_dir_and_units(inl);
     if runs.is_empty() {
         return Vec::new();

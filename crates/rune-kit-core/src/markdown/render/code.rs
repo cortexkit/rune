@@ -268,7 +268,7 @@ impl Renderer<'_> {
                 && source.is_some_and(|s| s.open && s.verbatim)
                 && !code.is_empty()
         })?;
-        let ([e], true) = map.map(|m| (m.0.as_slice(), m.1.is_empty()))? else {
+        let ([e], true) = map.map(|m| (m.0.as_slice(), m.images().is_empty() && m.replacements().is_empty()))? else {
             return None;
         };
         if e.out_start != 0 || e.out_end as usize != code.len() || e.src_len() != e.out_len() {

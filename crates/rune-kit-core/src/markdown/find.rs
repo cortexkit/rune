@@ -14,6 +14,7 @@ mod ranges;
 mod supported;
 
 pub use place::TextStep;
+pub(super) use place::inline_isolate_marks;
 
 #[cfg(feature = "mermaid")]
 use supported::mermaid_supported;

@@ -700,7 +700,9 @@ impl Markdown {
                 } else {
                     Rc::clone(&maps)
                 };
-                MarkdownSourceMap::from_parts(map_rc, names.clone(), chunked, virtual_blocks)
+                // Do not retain streaming blocks: the append fast path needs unique ownership.
+                let drawn = (!self.streaming).then(|| Rc::clone(&blocks));
+                MarkdownSourceMap::from_parts(map_rc, drawn, names.clone(), chunked, virtual_blocks)
             });
             if virtual_blocks {
                 // Detach from `Parsed`'s `Rc<Vec<usize>>` so streaming appends keep strong count 1.

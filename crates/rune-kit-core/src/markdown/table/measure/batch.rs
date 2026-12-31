@@ -339,7 +339,7 @@ impl Renderer<'_> {
             }
             for (mp, j) in slow {
                 let req = &reqs[pending[mp].0];
-                let images = req.maps.get(j).map_or(&[][..], |m| &*m.1);
+                let images = req.maps.get(j).map_or(&[][..], |m| m.images());
                 let (nat, f) = self.measure_cell_slow(&req.cells[j], images, req.font, req.kind, req.color);
                 pending[mp].1[j] = nat;
                 pending[mp].2[j] = f;
@@ -419,7 +419,7 @@ impl Renderer<'_> {
             });
             for (row_idx, j) in slow {
                 if row_idx == 0 {
-                    let images = head_maps.get(j).map_or(&[][..], |m| &*m.1);
+                    let images = head_maps.get(j).map_or(&[][..], |m| m.images());
                     let (nat, f) = self.measure_cell_slow(
                         &head_cells[j],
                         images,
@@ -431,7 +431,7 @@ impl Renderer<'_> {
                     head_fit[j] = f;
                 } else {
                     let i = row_idx - 1;
-                    let images = row_maps.get(i).and_then(|rm| rm.get(j)).map_or(&[][..], |m| &*m.1);
+                    let images = row_maps.get(i).and_then(|rm| rm.get(j)).map_or(&[][..], |m| m.images());
                     let (nat, f) =
                         self.measure_cell_slow(&rows[i][j], images, body_font, InlineBlockKind::TableCell, self.s.text);
                     body_nat[j] = body_nat[j].max(nat);
@@ -442,7 +442,7 @@ impl Renderer<'_> {
             let allow_empty = self.inline_text.is_some();
             for (j, inl) in head_cells.iter().take(n).enumerate() {
                 if !inl.text.is_empty() || allow_empty {
-                    let images = head_maps.get(j).map_or(&[][..], |m| &*m.1);
+                    let images = head_maps.get(j).map_or(&[][..], |m| m.images());
                     let (nat, f) =
                         self.measure_cell_slow(inl, images, head_font, InlineBlockKind::TableHeader, self.s.table_head_text);
                     head_nat[j] = nat;
@@ -453,7 +453,7 @@ impl Renderer<'_> {
                 let maps = row_maps.get(i).map_or(&[][..], Vec::as_slice);
                 for (j, inl) in cells.iter().take(n).enumerate() {
                     if !inl.text.is_empty() || allow_empty {
-                        let images = maps.get(j).map_or(&[][..], |m| &*m.1);
+                        let images = maps.get(j).map_or(&[][..], |m| m.images());
                         let (nat, f) =
                             self.measure_cell_slow(inl, images, body_font, InlineBlockKind::TableCell, self.s.text);
                         body_nat[j] = body_nat[j].max(nat);
