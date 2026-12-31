@@ -30,7 +30,7 @@ pub(super) struct Ivars {
     /// The app's windows that stop taking drops while this session runs, with the types each
     /// had registered.
     pub(super) muted: RefCell<Muted>,
-    /// The panel the drag started from, while the pointer passes through it.
+    /// The app's windows that let the pointer through while a panel's drag runs.
     pub(super) passed: RefCell<Passed>,
     /// Explicit lifecycle phase (`Active` -> `Escaped` -> `Ended`).
     pub(super) phase: Cell<SessionPhase>,

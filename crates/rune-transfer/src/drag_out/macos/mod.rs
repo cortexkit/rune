@@ -78,26 +78,35 @@ pub(self) fn unmute(windows: Muted) {
     }
 }
 
-/// The window that the pointer passes through while a session runs from it.
-pub(self) type Passed = Option<Retained<NSWindow>>;
+/// The app's windows that the pointer passes through while a session runs from a panel.
+pub(self) type Passed = Vec<Retained<NSWindow>>;
 
 /// macOS brings a background window forward, with its app, once something dragged has rested
 /// over it for about three quarters of a second. A drag out of a non-activating panel starts
-/// over just such a window: a slow hand would bring the panel's app in front of the one the
-/// drag is meant for. So the panel lets the pointer through until the session is over.
-fn pass_through(window: Option<Retained<NSWindow>>) -> Passed {
-    let window = window.filter(|w| {
+/// over just such a window, and the app's other windows often lie right behind it: a slow hand
+/// would bring the panel's app in front of the one the drag is meant for. So all of the app's
+/// windows let the pointer through until the session is over.
+fn pass_through(mtm: MainThreadMarker, from: Option<Retained<NSWindow>>) -> Passed {
+    if !from.is_some_and(|w| {
         w.styleMask()
             .contains(NSWindowStyleMask::NonactivatingPanel)
-            && !w.ignoresMouseEvents()
-    })?;
-    window.setIgnoresMouseEvents(true);
-    Some(window)
+    }) {
+        return Passed::new();
+    }
+    let windows: Passed = NSApplication::sharedApplication(mtm)
+        .windows()
+        .into_iter()
+        .filter(|w| w.isVisible() && !w.ignoresMouseEvents())
+        .collect();
+    for window in &windows {
+        window.setIgnoresMouseEvents(true);
+    }
+    windows
 }
 
-/// Lets the panel take the pointer again.
-pub(self) fn stop_passing(window: Passed) {
-    if let Some(window) = window {
+/// Lets the windows take the pointer again.
+pub(self) fn stop_passing(windows: Passed) {
+    for window in windows {
         window.setIgnoresMouseEvents(false);
     }
 }
@@ -178,7 +187,10 @@ pub fn begin_in(
         );
         // A drag that the app's own windows take may be let go over the panel itself.
         if !within_app {
-            source.ivars().passed.replace(pass_through(view.window()));
+            source
+                .ivars()
+                .passed
+                .replace(pass_through(mtm, view.window()));
         }
         // A drop nowhere or Escape cancel slides the image back over the element.
         session.setAnimatesToStartingPositionsOnCancelOrFail(true);
