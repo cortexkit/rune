@@ -14,6 +14,9 @@ use crate::edit::Key;
 #[doc(hidden)] pub mod virtual_focus;
 #[doc(hidden)] pub mod virtual_group;
 
+#[cfg(all(test, feature = "text-edit"))]
+mod settlement_tests;
+
 #[doc(hidden)] pub use keys::FocusKeyOutcome;
 #[doc(hidden)] pub use link_focus::ReportedLinkFocus;
 

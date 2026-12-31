@@ -1,0 +1,1 @@
+- Fixed `Tx::focus` on a text field in a reused `region` so the field keeps the keyboard when its cached view predates the focus request, while still honoring a blur or a field that becomes unavailable.

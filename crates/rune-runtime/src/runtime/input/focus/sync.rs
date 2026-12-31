@@ -157,6 +157,7 @@ impl RuntimeCore {
         delta: &types::CommitDelta,
         no_focus_rescue: bool,
         revalidating: bool,
+        just_focused: &mut Option<types::NodePath>,
     ) -> bool {
         let mut old_scratch = std::mem::take(&mut self.commit.apply_scratch.old_tree);
         old_scratch.populate(self.tree.slot_cap(), undo, &delta.inserted);
@@ -245,7 +246,13 @@ impl RuntimeCore {
             let old_view = self.tree.old_tree_view(&old_scratch, undo);
             let old_geom = self.tree.prev_geom(&self.commit.layout);
             let new_geom = self.tree.geom(&self.commit.layout);
-            let input_focused = self.kbd.focus.path().is_some_and(|p| self.is_input_focused(p));
+            let current = self.kbd.focus.path();
+            let input_focused = current.is_some_and(|p| self.is_input_focused(p));
+            let recheck_edit = current.is_some_and(|p| just_focused.as_ref().is_some_and(|path| path.as_str() == p));
+            let mut can_keep = None;
+            let mut keep_current = |p| {
+                *can_keep.get_or_insert_with(|| self.can_keep_focus_path(app, new_geom, p, recheck_edit))
+            };
             // A newly requested text field wins; a focused control otherwise retains focus. Nothing
             // inside an `El::inert` subtree or disabled by `El::disabled` takes or keeps it.
             let mut first_newly_requested: Option<&str> = None;
@@ -278,7 +285,7 @@ impl RuntimeCore {
                 };
                 let Some(nr_inp) = input_of(nr) else { return true };
                 let same_as = |p: &str| input_of(p).is_some_and(|b| nr_inp.edit.same_model(&b.edit));
-                let kept = self.kbd.focus.path().filter(|&p| keep_focus && input_focused && self.can_keep_focus_path(new_geom, p));
+                let kept = current.filter(|&p| keep_focus && (input_focused || recheck_edit) && keep_current(p));
                 !asked.as_ref().is_some_and(|(ap, ..)| same_as(ap.as_str())) && !kept.is_some_and(same_as)
             });
             let has_newly_requested = newly_requested_win.is_some();
@@ -296,7 +303,7 @@ impl RuntimeCore {
                 .or_else(|| virtual_picked.as_ref().map(|(p, _, _)| (p.clone(), true)))
                 .or_else(|| restore.as_ref().map(|(p, _, ring)| (p.clone(), kbd_active && *ring)))
                 .or_else(|| entered.clone().map(|p| (p, true)))
-                .or_else(|| keep_focus.then(|| self.kbd.focus.owned().filter(|p| self.can_keep_focus_path(new_geom, p))).flatten().map(|p| (p, false)))
+                .or_else(|| current.filter(|&p| keep_focus && keep_current(p)).map(|p| (p.to_owned(), false)))
                 .or_else(|| keep_focus.then(|| first_requested.or_else(|| has_virtual_inputs.then(|| self.min_virtual_focus_request(None)).flatten()).map(|p| (p.to_owned(), false))).flatten())
                 .or_else(|| (keep_focus && !no_focus_rescue && step_in.is_none() && !keep_pending_step && self.kbd.pending_virtual_focus.is_none()).then(|| self.resolve_focus_rescue(&old_view, new_geom, old_geom, kbd_active)).flatten());
             (has_newly_requested, keep_pending_step, next_with_select)
@@ -350,7 +357,17 @@ impl RuntimeCore {
                         .and_then(|n| n.input.as_deref())
                         .is_some_and(|inp| inp.edit.is_composing())
                 });
+            let granting_editor_focus = (moved || explicit.is_some()) && next.as_deref()
+                .and_then(|path| self.node(path))
+                .and_then(|n| n.input.as_deref())
+                .is_some_and(|input| input.access.is_some() && !input.edit.focused);
             changed = self.set_focus_entry_with_inputs(app, next, keyboard, focus_machine::FocusPass::SyncAll { keep_entry }, select_all, Some(&new_inputs));
+            if moved || explicit.is_some() {
+                *just_focused = granting_editor_focus.then(|| {
+                    let n = self.node(self.kbd.focus.path()?)?;
+                    n.input.as_deref().is_some_and(|input| input.edit.focused).then(|| n.path.clone())
+                }).flatten();
+            }
             if unmounted_composing {
                 self.edit.ime_empty_preedit = false;
                 self.kbd.clear_ime_key_up();
@@ -647,15 +664,23 @@ impl RuntimeCore {
     }
 
     #[inline(never)]
-    fn can_keep_focus_path(&self, new_geom: types::NodeGeom<'_>, p: &str) -> bool {
+    fn can_keep_focus_path(&self, app: &mut dyn AppDriver, new_geom: types::NodeGeom<'_>, p: &str, recheck_edit: bool) -> bool {
+        let mut live_focus = None;
         any_present_node_at_path(&self.tree, p, |j, n| {
             (self.locally_focusable(n)
                 || (!n.focus.disabled && !n.hidden()
                     && n.handlers.get().is_some_and(|h| h.modal.is_some())
                     && self.kbd.modal_holds(p)))
-                && n.input.as_ref().is_none_or(|inp| inp.access.is_none() || inp.edit.focused)
                 && (node_sized_tree(&self.tree, new_geom, j) || n.input.is_some())
                 && node_visible_tree(&self.tree, j) && !ancestor_disabled_tree(&self.tree, j)
+                && n.input.as_ref().is_none_or(|inp| {
+                    let Some(access) = &inp.access else { return true };
+                    // When focus sync remeasures the tree, a region can reuse a snapshot from
+                    // before the focus change. A callback can still clear the bound editor's flag.
+                    inp.edit.focused || (recheck_edit && *live_focus.get_or_insert_with(|| {
+                        access(app.states()).is_some_and(|edit| edit.focused && inp.edit.same_model(edit))
+                    }))
+                })
         }) || self.commit.virtual_inputs.get(p).is_some_and(|i| i.edit.focused)
             || self.virtual_focus_can_keep_in(new_geom, p)
     }

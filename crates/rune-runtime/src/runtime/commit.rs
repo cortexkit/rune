@@ -735,9 +735,10 @@ impl RuntimeCore {
     /// or redirects focus.
     fn settle_reads_and_focus(&mut self, app: &mut dyn AppDriver, measured: Measured, tx: &Tx) -> Measured {
         let mut measured = self.settle_layout_reads(app, measured, tx);
+        let mut just_focused = None;
         for pass in 0..4 {
             if measured.owns_layout { std::mem::swap(&mut self.commit.layout, &mut measured.layout); }
-            let changed = self.sync_requested_focus(app, &measured.undo, &measured.delta, measured.defaults.no_focus_rescue, pass > 0);
+            let changed = self.sync_requested_focus(app, &measured.undo, &measured.delta, measured.defaults.no_focus_rescue, pass > 0, &mut just_focused);
             if measured.owns_layout { std::mem::swap(&mut self.commit.layout, &mut measured.layout); }
             if !changed {
                 if self.kbd.focus_request.is_some() {
