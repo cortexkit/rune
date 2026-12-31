@@ -36,6 +36,21 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 pub(self) type Muted = Vec<(Retained<NSWindow>, Retained<NSArray>)>;
 
+/// The app's own windows. Call it on the main thread only.
+fn app_windows() -> impl Iterator<Item = Retained<NSWindow>> {
+    // SAFETY: callers (from `begin_in`) verified the macOS main thread.
+    let app = unsafe { NSApplication::shared_application() };
+    let win_cls = class!(NSWindow);
+    app.windows().to_vec().into_iter().filter_map(|obj| {
+        // SAFETY: `obj` is a live element of `NSApplication.windows`.
+        let is_win: BOOL = unsafe { msg_send![&obj, isKindOfClass: ptr::from_ref(win_cls)] };
+        from_objc_bool(is_win).then(|| {
+            // SAFETY: verified `isKindOfClass: NSWindow` above.
+            unsafe { obj.cast::<NSWindow>() }
+        })
+    })
+}
+
 /// winit's windows accept any file drag and answer Copy whatever the source offers, ignoring an
 /// empty mask, so a drag let go over the app would end Copied without sliding back (and hand
 /// the app its own file). The app's drop-taking windows stop taking drops for the session.
@@ -45,20 +60,7 @@ fn mute() -> Muted {
         // SAFETY: `ty` is a live `NSString` retained by the new `NSArray`.
         unsafe { NSArray::from_ptrs(&[ty.as_objc_ptr()]) }
     };
-    // SAFETY: caller (`begin_in`) verified the macOS main thread.
-    let app = unsafe { NSApplication::shared_application() };
-    let win_cls = class!(NSWindow);
-    app.windows()
-        .to_vec()
-        .into_iter()
-        .filter_map(|obj| {
-            // SAFETY: `obj` is a live element of `NSApplication.windows`.
-            let is_win: BOOL = unsafe { msg_send![&obj, isKindOfClass: ptr::from_ref(win_cls)] };
-            from_objc_bool(is_win).then(|| {
-                // SAFETY: verified `isKindOfClass: NSWindow` above.
-                unsafe { obj.cast::<NSWindow>() }
-            })
-        })
+    app_windows()
         .filter(|w| {
             w.delegate().is_some_and(|d| {
                 // SAFETY: `d` is a live window delegate object on the main thread.
@@ -106,28 +108,37 @@ pub(self) fn unmute(windows: Muted) {
     }
 }
 
-/// The window that the pointer passes through while a session runs from it.
-pub(self) type Passed = Option<Retained<NSWindow>>;
+/// The app's windows that the pointer passes through while a session runs from a panel.
+pub(self) type Passed = Vec<Retained<NSWindow>>;
 
 /// macOS brings a background window forward, with its app, once something dragged has rested
 /// over it for about three quarters of a second. A drag out of a non-activating panel starts
-/// over just such a window: a slow hand would bring the panel's app in front of the one the
-/// drag is meant for. So the panel lets the pointer through until the session is over.
-fn pass_through(window: Option<Retained<NSWindow>>) -> Passed {
-    let window = window.filter(|w| {
-        // SAFETY: `w` is a live `NSWindow` on the main thread; the getter returns `BOOL`.
-        let ignores: BOOL = unsafe { msg_send![w, ignoresMouseEvents] };
+/// over just such a window, and the app's other windows often lie right behind it: a slow hand
+/// would bring the panel's app in front of the one the drag is meant for. So all of the app's
+/// windows let the pointer through until the session is over.
+fn pass_through(from: Option<Retained<NSWindow>>) -> Passed {
+    if !from.is_some_and(|w| {
         w.style_mask()
             .contains(NSWindowStyleMask::NonactivatingPanel)
-            && !from_objc_bool(ignores)
-    })?;
-    window.set_ignores_mouse_events(true);
-    Some(window)
+    }) {
+        return Passed::new();
+    }
+    let windows: Passed = app_windows()
+        .filter(|w| {
+            // SAFETY: `w` is a live `NSWindow` on the main thread; the getter returns `BOOL`.
+            let ignores: BOOL = unsafe { msg_send![w, ignoresMouseEvents] };
+            w.is_visible() && !from_objc_bool(ignores)
+        })
+        .collect();
+    for window in &windows {
+        window.set_ignores_mouse_events(true);
+    }
+    windows
 }
 
-/// Lets the panel take the pointer again.
-pub(self) fn stop_passing(window: Passed) {
-    if let Some(window) = window {
+/// Lets the windows take the pointer again.
+pub(self) fn stop_passing(windows: Passed) {
+    for window in windows {
         window.set_ignores_mouse_events(false);
     }
 }
