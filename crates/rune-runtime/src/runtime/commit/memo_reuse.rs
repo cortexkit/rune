@@ -9,6 +9,8 @@ use super::*;
 #[doc(hidden)] pub mod parked;
 #[doc(hidden)] pub mod same;
 #[doc(hidden)] pub mod siblings;
+#[cfg(all(test, debug_assertions))]
+mod isolate_tests;
 #[doc(hidden)] pub use a11y_delta::{A11yDeltaEntry, A11yDeltaTracker};
 #[doc(hidden)] pub use cache::{CleanScrollport, MemoReuseCache};
 #[cfg_attr(not(any(feature = "virtual-list", any(test, feature = "test-helpers"))), allow(unused_imports))]

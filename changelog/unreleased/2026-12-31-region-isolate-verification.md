@@ -1,0 +1,1 @@
+- Fixed a debug stale-region warning for unchanged isolated text. Region verification now compares the same isolate marks and span ranges on both sides, without changing the displayed text.

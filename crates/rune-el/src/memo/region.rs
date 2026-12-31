@@ -72,8 +72,8 @@ fn region_inner(key: &mut dyn MemoKeySlot, version: u64, build: &mut dyn FnMut()
                 build().key(check)
             };
             let (mut a, mut b) = (Vec::new(), Vec::new());
-            print_el(&el, "", &mut a);
-            print_el(&fresh, "", &mut b);
+            print_el_snapshot(&el, "", &mut a, true);
+            print_el_snapshot(&fresh, "", &mut b, true);
             if let Some(i) = (0..a.len().max(b.len())).find(|&i| a.get(i) != b.get(i)) {
                 REGION_WARNINGS.with_borrow_mut(|w| {
                     // One prefix for the whole scan, not one `format!` per earlier warning.
@@ -111,14 +111,31 @@ pub fn region_warnings() -> Vec<String> {
 /// without its handlers. What a region's debug check compares.
 #[cfg(debug_assertions)]
 #[doc(hidden)] pub fn print_el(el: &El, parent: &str, out: &mut Vec<String>) {
+    print_el_snapshot(el, parent, out, false);
+}
+
+#[cfg(debug_assertions)]
+fn print_el_snapshot(el: &El, parent: &str, out: &mut Vec<String>, compare_isolates: bool) {
+    let compare_isolates = compare_isolates && !el.cold.a11y.secure;
     let path = [parent, "/", el.key.as_deref().unwrap_or("#")].concat();
     let text = el.text.as_ref().map(|t| {
+        // A region's cached `Built` may have already applied the marks and moved the span
+        // ranges. Compare fresh isolates in the same coordinates without touching either tree.
+        let isolated = compare_isolates && !t.redacted && el.cold.input.is_none()
+            && (t.flags.has_sealed_isolates() || !t.cold.isolates_slice().is_empty());
+        let normalized = if isolated && t.can_seal_isolates() { t.clone_with_isolates(None) } else { None };
+        let t = normalized.as_ref().unwrap_or(t);
         let content = if t.redacted { "[redacted]" } else { t.display_str(el.cold.get().and_then(|c| c.input.as_deref())) };
-        format!("{content:?} {:?} {}/{} {} spans", t.color, t.style.size, t.style.weight, t.spans.len())
+        let summary = format!("{content:?} {:?} {}/{} {} spans", t.color, t.style.size, t.style.weight, t.spans.len());
+        if isolated {
+            format!("{summary}: {:?} {:?}, pending isolates {:?}", t.spans, t.cold.span_styles, t.cold.isolates_slice())
+        } else {
+            summary
+        }
     });
     out.push(format!("{path} {} {:?} {:?} {:?}", el.role_name(), el.style, el.vis, text));
     for child in el.all_children() {
-        print_el(child, &path, out);
+        print_el_snapshot(child, &path, out, compare_isolates);
     }
 }
 
