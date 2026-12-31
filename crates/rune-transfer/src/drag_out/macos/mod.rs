@@ -23,7 +23,7 @@ use self::session::{Done, Ivars, LIVE, SessionPhase, Source, mask, report};
 use super::{DragImage, DragOutStart, DragOutcome, path_text};
 use rune_objc::app_kit::{
     NSApplication, NSDraggingFormation, NSDraggingItem, NSEvent, NSEventModifierFlags,
-    NSEventType, NSGraphicsContext, NSImage, NSView, NSWindow, NSWorkspace,
+    NSEventType, NSGraphicsContext, NSImage, NSView, NSWindow, NSWindowStyleMask, NSWorkspace,
 };
 use rune_objc::foundation::{NSArray, NSData, NSThread};
 use rune_objc::{
@@ -106,6 +106,32 @@ pub(self) fn unmute(windows: Muted) {
     }
 }
 
+/// The window that the pointer passes through while a session runs from it.
+pub(self) type Passed = Option<Retained<NSWindow>>;
+
+/// macOS brings a background window forward, with its app, once something dragged has rested
+/// over it for about three quarters of a second. A drag out of a non-activating panel starts
+/// over just such a window: a slow hand would bring the panel's app in front of the one the
+/// drag is meant for. So the panel lets the pointer through until the session is over.
+fn pass_through(window: Option<Retained<NSWindow>>) -> Passed {
+    let window = window.filter(|w| {
+        // SAFETY: `w` is a live `NSWindow` on the main thread; the getter returns `BOOL`.
+        let ignores: BOOL = unsafe { msg_send![w, ignoresMouseEvents] };
+        w.style_mask()
+            .contains(NSWindowStyleMask::NonactivatingPanel)
+            && !from_objc_bool(ignores)
+    })?;
+    window.set_ignores_mouse_events(true);
+    Some(window)
+}
+
+/// Lets the panel take the pointer again.
+pub(self) fn stop_passing(window: Passed) {
+    if let Some(window) = window {
+        window.set_ignores_mouse_events(false);
+    }
+}
+
 /// `begin` with the window's content view looked up by `content_view`, on the main thread only.
 /// It runs inside winit's `mouseDragged:`, so every way out reports through `report`: an end
 /// callback that panics must not unwind into AppKit.
@@ -166,6 +192,7 @@ pub fn begin_in(
         mask: Cell::new(mask(&start.item)),
         within_app: Cell::new(within_app),
         muted: RefCell::new(muted),
+        passed: RefCell::default(),
         phase: Cell::new(SessionPhase::Active),
         cancelled,
         monitor: RefCell::new(monitor),
@@ -181,6 +208,10 @@ pub fn begin_in(
         let items = NSArray::from_ptrs(&dragging_ptrs);
         view.begin_dragging_session(&items, &event, source.as_any_object())
     };
+    // A drag that the app's own windows take may be let go over the panel itself.
+    if !within_app {
+        source.ivars().passed.replace(pass_through(view.window()));
+    }
     // A drop nowhere or Escape cancel slides the image back over the element.
     session.set_animates_to_starting_positions_on_cancel_or_fail(true);
     session.set_dragging_formation(NSDraggingFormation::None);

@@ -1,0 +1,1 @@
+- On macOS, a file dragged slowly out of a non-activating panel no longer brings the panel's app in front of the app it is dragged to.
