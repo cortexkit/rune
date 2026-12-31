@@ -1,5 +1,5 @@
 use super::escape::EscapeMonitor;
-use super::{Muted, unmute};
+use super::{Muted, Passed, stop_passing, unmute};
 use crate::drag_out::{DragItem, DragOperation, DragOutcome};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
@@ -30,6 +30,8 @@ pub(super) struct Ivars {
     /// The app's windows that stop taking drops while this session runs, with the types each
     /// had registered.
     pub(super) muted: RefCell<Muted>,
+    /// The panel the drag started from, while the pointer passes through it.
+    pub(super) passed: RefCell<Passed>,
     /// Explicit lifecycle phase (`Active` -> `Escaped` -> `Ended`).
     pub(super) phase: Cell<SessionPhase>,
     /// Shared cancellation flag checked by `PromiseDelegate` on its background `NSOperationQueue`
@@ -53,6 +55,7 @@ impl Ivars {
         let done = self.done.borrow_mut().take();
         drop(monitor);
         unmute(muted);
+        stop_passing(self.passed.take());
         if let (Some(done), Some(out)) = (done, out) {
             report(done, out);
         }
@@ -92,6 +95,7 @@ impl Drop for Ivars {
         self.phase.set(phase);
         drop(std::mem::take(self.monitor.get_mut()));
         unmute(std::mem::take(self.muted.get_mut()));
+        stop_passing(self.passed.take());
         if let (Some(done), Some(out)) = (self.done.get_mut().take(), out) {
             report(done, out);
         }

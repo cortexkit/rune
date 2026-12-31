@@ -27,7 +27,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplication, NSDraggingFormation, NSDraggingItem, NSEvent, NSEventModifierFlags, NSEventType,
-    NSImage, NSPasteboardType, NSView, NSWindow,
+    NSImage, NSPasteboardType, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSArray, NSData, NSPoint, NSRect, NSSize, NSString};
 use std::cell::{Cell, RefCell};
@@ -75,6 +75,30 @@ pub(self) fn unmute(windows: Muted) {
     // drops there.
     for (w, types) in windows {
         w.registerForDraggedTypes(&types);
+    }
+}
+
+/// The window that the pointer passes through while a session runs from it.
+pub(self) type Passed = Option<Retained<NSWindow>>;
+
+/// macOS brings a background window forward, with its app, once something dragged has rested
+/// over it for about three quarters of a second. A drag out of a non-activating panel starts
+/// over just such a window: a slow hand would bring the panel's app in front of the one the
+/// drag is meant for. So the panel lets the pointer through until the session is over.
+fn pass_through(window: Option<Retained<NSWindow>>) -> Passed {
+    let window = window.filter(|w| {
+        w.styleMask()
+            .contains(NSWindowStyleMask::NonactivatingPanel)
+            && !w.ignoresMouseEvents()
+    })?;
+    window.setIgnoresMouseEvents(true);
+    Some(window)
+}
+
+/// Lets the panel take the pointer again.
+pub(self) fn stop_passing(window: Passed) {
+    if let Some(window) = window {
+        window.setIgnoresMouseEvents(false);
     }
 }
 
@@ -140,6 +164,7 @@ pub fn begin_in(
                 mask: Cell::new(mask(&start.item)),
                 within_app: Cell::new(within_app),
                 muted: RefCell::new(muted),
+                passed: RefCell::default(),
                 phase: Cell::new(SessionPhase::Active),
                 cancelled,
                 monitor: RefCell::new(monitor),
@@ -151,6 +176,10 @@ pub fn begin_in(
             &event,
             ProtocolObject::from_ref(&*source),
         );
+        // A drag that the app's own windows take may be let go over the panel itself.
+        if !within_app {
+            source.ivars().passed.replace(pass_through(view.window()));
+        }
         // A drop nowhere or Escape cancel slides the image back over the element.
         session.setAnimatesToStartingPositionsOnCancelOrFail(true);
         session.setDraggingFormation(NSDraggingFormation::None);
