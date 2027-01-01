@@ -1,4 +1,4 @@
-use crate::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, Tx, col, el};
+use crate::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, Tracked, Tx, col, el, region};
 
 fn button(key: &str) -> El {
     el().key(key).size(120.0, 30.0).role("button").label(key).focusable(true)
@@ -12,6 +12,93 @@ fn press<S: 'static>(rt: &mut Runtime<S>, key: Key) {
 fn focused_element<S: 'static>(rt: &Runtime<S>) -> Option<(String, bool)> {
     rt.elements().into_iter().find(|e| e.focused)
         .map(|e| (e.key.unwrap_or_default(), e.focusable))
+}
+
+#[test]
+fn queued_pointer_focus_ignores_a_replaced_control() {
+    struct State {
+        modal: bool,
+        retained: bool,
+        replaced: Tracked<bool>,
+        keys: usize,
+        presses: usize,
+    }
+
+    fn view(s: &State, _: &mut Cx<State>) -> El {
+        let surface = col()
+            .key("surface")
+            .size(200., 100.)
+            .focusable(true)
+            .on_key(|s: &mut State, event, _| {
+                if event.key == Key::Text("1".into()) {
+                    s.keys += 1;
+                    true
+                } else {
+                    false
+                }
+            });
+        let surface = if s.modal {
+            surface.modal(false, |_: &mut State| {})
+        } else {
+            surface
+        };
+        let content = || {
+            col().key("content").child(
+                col()
+                    .key(if *s.replaced { "new" } else { "old" })
+                    .child(button("button").on_press(|s: &mut State| s.presses += 1)),
+            )
+        };
+        surface.child(if s.retained {
+            region("content", content)
+        } else {
+            content()
+        })
+    }
+
+    for (modal, retained) in [(true, false), (false, false), (true, true), (false, true)] {
+        for replaced in [true, false] {
+            let mut rt = Runtime::new(
+                State {
+                    modal,
+                    retained,
+                    replaced: Tracked::new(false),
+                    keys: 0,
+                    presses: 0,
+                },
+                view,
+                (240., 120.),
+                Env::new(false, 1.),
+            );
+            rt.frame(0.);
+            rt.update(|_, tx| tx.focus("surface", true));
+            rt.frame(0.);
+            assert_eq!(rt.focused_key().as_deref(), Some("surface"));
+
+            let (x, y) = element_center(&rt, "button");
+            rt.pointer_down(x, y);
+            if replaced {
+                rt.update(|s, _| *s.replaced = true);
+                // Install the replacement without draining the pointer-down's focus action.
+                rt.commit(&Tx::default());
+                assert_eq!(rt.focused_key().as_deref(), Some("surface"));
+            }
+            rt.pointer_up(x, y);
+            rt.frame(0.);
+
+            assert_eq!(rt.state.presses, usize::from(!replaced));
+            let expected = if replaced { "surface" } else { "button" };
+            assert_eq!(
+                rt.focused_key().as_deref(),
+                Some(expected),
+                "modal: {modal}, retained: {retained}, replaced: {replaced}"
+            );
+            if replaced {
+                press(&mut rt, Key::Text("1".into()));
+                assert_eq!(rt.state.keys, 1);
+            }
+        }
+    }
 }
 
 #[test]

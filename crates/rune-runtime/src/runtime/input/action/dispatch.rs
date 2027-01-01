@@ -24,6 +24,12 @@ impl RuntimeCore {
                 true
             }};
         }
+        // A commit can replace a pressed control before its focus action is delivered.
+        if let Action::FocusControl(path) = &action
+            && self.live_index(path).is_none()
+        {
+            return false;
+        }
         if matches!(
             action,
             Action::WindowFocus(false) | Action::FocusControl(_) | Action::HoverFocus(_)

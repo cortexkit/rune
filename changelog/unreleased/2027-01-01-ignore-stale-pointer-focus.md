@@ -1,0 +1,1 @@
+- Preserve keyboard focus when a control pressed with the pointer is removed before it can take focus.

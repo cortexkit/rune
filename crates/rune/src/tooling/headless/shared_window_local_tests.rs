@@ -262,6 +262,61 @@ fn declined_local_only_handler_does_not_suppress_outer_shared_handler() {
 }
 
 #[test]
+fn shared_window_ignores_queued_focus_on_replaced_control() {
+    #[derive(Default)]
+    struct State {
+        replaced: bool,
+        keys: usize,
+    }
+
+    fn controls(s: &State, _: &mut Cx<State>) -> El {
+        col()
+            .key("surface")
+            .size(200., 100.)
+            .focusable(true)
+            .on_key(|s: &mut State, _, _| {
+                s.keys += 1;
+                true
+            })
+            .child(
+                col()
+                    .key(if s.replaced { "new" } else { "old" })
+                    .child(el().key("button").size(120., 30.).focusable(true)),
+            )
+    }
+
+    let (mut owner, mut peer, _, _) = make_pair(State::default(), |_, _| el(), controls, None);
+    owner.with_driver(&mut |core, app| {
+        core.frame(app, 0.);
+    });
+    peer.with_driver(&mut |core, app| {
+        core.frame(app, 0.);
+    });
+    peer.update(|_, tx| tx.focus("surface", true));
+    peer.with_driver(&mut |core, app| {
+        core.frame(app, 0.);
+    });
+    let path = peer.core().semantic_view().focus_path().unwrap().to_owned();
+    assert_eq!(path.rsplit('/').next(), Some("surface"));
+
+    let (x, y) = peer.core().find("button").unwrap();
+    peer.with_driver(&mut |core, app| core.pointer_down(app, x, y));
+    owner.update(|s, _| s.replaced = true);
+    peer.with_driver(&mut |core, app| {
+        core.commit(app, &Tx::default());
+        core.pointer_up(app, x, y);
+        core.frame(app, 0.);
+        core.key(KeyEvent::from(Key::Text("1".into())));
+        core.frame(app, 0.);
+    });
+    assert_eq!(
+        peer.core().semantic_view().focus_path(),
+        Some(path.as_str())
+    );
+    assert_eq!(owner.with_state_ref(|s| s.keys), 1);
+}
+
+#[test]
 fn pure_local_focus_hover_focus_and_blur_do_not_wake_peers() {
     struct State {
         focus_events_shared: usize,
