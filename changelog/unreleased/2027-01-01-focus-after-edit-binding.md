@@ -1,0 +1,1 @@
+- Keep keyboard focus on a text field when it starts accepting input without being remounted.

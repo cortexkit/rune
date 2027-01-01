@@ -55,6 +55,61 @@ fn make_pair<S: 'static>(
 }
 
 #[test]
+fn shared_window_field_keeps_focus_when_edit_binding_appears() {
+    #[derive(Default)]
+    struct State {
+        ready: bool,
+        edit: TextEdit,
+    }
+
+    fn field(s: &State, _: &mut Cx<State>) -> El {
+        let empty = TextEdit::default();
+        let field = text_input(
+            if s.ready { &s.edit } else { &empty },
+            TextStyle::new(14., 400.),
+        )
+        .key("editor")
+        .size(180., 28.)
+        .focusable(true);
+        if s.ready {
+            field.on_edit(|s: &mut State| &mut s.edit)
+        } else {
+            field
+        }
+    }
+
+    let (mut owner, mut peer, _, _) = make_pair(
+        State::default(),
+        |_, _| el().key("owner").size(120., 30.).focusable(true),
+        field,
+        None,
+    );
+    owner.with_driver(&mut |core, app| {
+        core.frame(app, 0.);
+    });
+    peer.with_driver(&mut |core, app| {
+        core.frame(app, 0.);
+    });
+    peer.update(|_, tx| tx.focus("editor", true));
+    peer.with_driver(&mut |core, app| {
+        core.frame(app, 0.);
+    });
+    let path = peer.core().semantic_view().focus_path().unwrap().to_owned();
+    assert_eq!(path.rsplit('/').next(), Some("editor"));
+
+    owner.update(|s, _| s.ready = true);
+    peer.with_driver(&mut |core, app| {
+        core.frame(app, 0.);
+    });
+    assert_eq!(
+        peer.core().semantic_view().focus_path(),
+        Some(path.as_str())
+    );
+    assert!(owner.with_state_ref(|s| s.edit.focused));
+    assert!(owner.core().semantic_view().focus_path().is_none());
+}
+
+#[test]
 fn tx_local_only_commits_active_window_without_waking_or_rebuilding_peer() {
     struct State {
         menu_open: bool,

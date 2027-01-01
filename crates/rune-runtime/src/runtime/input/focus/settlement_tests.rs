@@ -159,3 +159,90 @@ fn refocus_settlement_respects_app_clearing_focus_in_next_commit() {
     assert_editor_focused(&rt, false);
     assert!(!rt.state.edit().focused);
 }
+
+#[test]
+fn focused_field_keeps_focus_when_edit_binding_appears() {
+    #[derive(Default)]
+    struct State {
+        ready: Tracked<bool>,
+        edit: TextEdit,
+        mounted: bool,
+        hidden: bool,
+        disabled: bool,
+        retained: bool,
+    }
+
+    fn view(s: &State, _: &mut Cx<State>) -> El {
+        let mut root = col();
+        if s.mounted {
+            let field = || {
+                let ready = *s.ready;
+                let empty = TextEdit::default();
+                let field = text_input(
+                    if ready { &s.edit } else { &empty },
+                    TextStyle::new(14., 400.),
+                )
+                .key("editor")
+                .size(180., 28.)
+                .focusable(true);
+                if ready {
+                    field.on_edit(|s: &mut State| &mut s.edit)
+                } else {
+                    field
+                }
+            };
+            let field = if s.retained {
+                region("editor", field)
+            } else {
+                field()
+            };
+            root = root.child(col().hidden(s.hidden).disabled(s.disabled).child(field));
+        }
+        root
+    }
+
+    for retained in [false, true] {
+        for case in ["keep", "unfocused", "disable", "hide", "unmount", "blur"] {
+            let mut rt = Runtime::new(
+                State {
+                    mounted: true,
+                    retained,
+                    ..State::default()
+                },
+                view,
+                (240., 80.),
+                Env::new(false, 1.),
+            );
+            rt.frame(0.);
+            if case != "unfocused" {
+                rt.update(|_, tx| tx.focus("editor", true));
+                rt.frame(0.);
+                assert_eq!(rt.focused_key().as_deref(), Some("editor"));
+                assert!(!rt.state.edit.focused, "no binding before readiness");
+            }
+
+            rt.update(|s, tx| {
+                *s.ready = true;
+                match case {
+                    "disable" => s.disabled = true,
+                    "hide" => s.hidden = true,
+                    "unmount" => s.mounted = false,
+                    "blur" => tx.blur(),
+                    _ => {}
+                }
+            });
+            rt.frame(0.);
+            let keeps = case == "keep";
+            assert_eq!(
+                rt.focused_key().as_deref(),
+                keeps.then_some("editor"),
+                "{case}, retained: {retained}"
+            );
+            assert_eq!(rt.state.edit.focused, keeps, "{case}, retained: {retained}");
+
+            rt.ime(Ime::Commit("typed".into()));
+            rt.frame(0.);
+            assert_eq!(rt.state.edit.text, if keeps { "typed" } else { "" });
+        }
+    }
+}
