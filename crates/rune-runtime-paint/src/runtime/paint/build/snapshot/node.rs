@@ -508,7 +508,9 @@ impl SnapshotNodeBoxInner for RuntimeCore {
         // Outline / keyboard focus ring.
         let focus_ring = self.node_focus_ring(i, default_ring);
         if let Some(ol) = focus_ring.or(self.tree.node(i).vis.outline) {
-            cold::emit_outline(self, i, (node_id, ol, focus_ring.is_some()), shape, (sc, o));
+            let viewport_clip = if turn_index == 0 { vp } else { NO_CLIP };
+            cold::emit_outline(self, i, (node_id, ol, focus_ring.is_some()), shape, (sc, o),
+                intersect(intersect(clip, hit_clip), viewport_clip).map(|v| v * inv_s));
         }
 
         // Leaf content (same order as `paint_content`).

@@ -215,6 +215,7 @@ impl PaintBuildSpatialScopeCoreExt for RuntimeCore {
     #[inline]
     #[allow(clippy::too_many_arguments)]
     fn try_open_spatial_promoted_scope(&mut self, i: usize, p: &mut rune_motion::Presented, pinh: &mut Inh, pinh_clips: &mut ([f32; 4], [f32; 4]), pcold_buf: &mut Option<InhCold>, layers: &[(usize, usize, usize)], is_flight: bool, raised: bool, s: f32) -> bool {
+        if super::primitives::focus_ring::scope_has_ring(self, i, true) { return false; }
         if rigid::rebase_active_rigid(self, i, p) { return false; }
         if !self.paint.spatial.promoted_live_rects.is_empty() && live_leaf::try_open_spatial_live_rect(self, i, p, pinh, *pinh_clips, pcold_buf.as_ref(), layers, is_flight, raised, s) { return true; }
         rigid::try_open_spatial_rigid_translate(self, i, p, pinh, pinh_clips, pcold_buf, layers, is_flight, raised, s)
@@ -248,6 +249,9 @@ impl PaintBuildSpatialScopeCoreExt for RuntimeCore {
     #[inline(never)]
     fn try_open_scroll_spatial_scope(&mut self, a: SpatialScrollArgs<'_>) -> bool {
         if self.paint.spatial.needs_retry { return false; }
+        // The compositor can translate this subtree but cannot reshape a ring as the clip
+        // approaches it. The scrollport's own ring is painted before moving its children.
+        if super::primitives::focus_ring::scope_has_ring(self, a.i, false) { return false; }
         let parent_sid = self.paint.spatial.cur_sid();
         if !a.layers.is_empty() {
             if parent_sid != 0 { self.spill_active_spatial(); }

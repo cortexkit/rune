@@ -5,6 +5,7 @@ use crate::runtime::paint::paint_ext::*;
 use super::*;
 
 #[doc(hidden)] pub mod cold;
+pub(super) mod focus_ring;
 
 /// Everything `RuntimeCore::paint_node_box` reads about one node's paint: its pose, clip,
 /// opacity, interaction tracks and the frame's shared ranges and counters.
@@ -340,8 +341,16 @@ impl PaintNodeBoxInner for RuntimeCore {
         }
         let focus_ring = self.node_focus_ring(i, default_ring);
         if let Some(ol) = focus_ring.or_else(|| self.tree.node(i).vis.cold.rare_extra_get().and_then(|e| e.outline)) {
+            // An isolating layer can carry the rectangular clip instead of its primitives.
+            // The inherited hit rectangle retains those bounds in the same paint space.
+            let ring_clip = if focus_ring.is_some() {
+                intersect(intersect(clip, hit_clip), if turned { NO_CLIP } else { vp })
+            } else {
+                clip
+            };
             self.paint_focus_ring_or_outline_cold(
                 i, focus_ring.is_some(), ol, r, w, h, radii, s, sc, target_s, stroke_user_sc, o, srgb, slant, clip, fade,
+                ring_clip,
             );
         }
         let n = self.tree.node(i);
@@ -521,6 +530,11 @@ impl PaintNodeBoxInner for RuntimeCore {
         }
         if has_web_image {
             self.record_web_image(i, r, radii, border_inset, effective_opacity, pinh_clip, content_clip, turn_index);
+        }
+        if focus_ring.is_some_and(|ring| ring.width > 0.0 && ring.color.a > 0.0) {
+            // Translating a saved ring or patching its clip alone can't reproduce this shape,
+            // even if the ring happened to be far from the clip when it was first painted.
+            self.paint.fast.or_insert().node_clip_culled_shape = true;
         }
         #[cfg(any(feature = "devtools", all(debug_assertions, feature = "json"), any(test, feature = "test-helpers")))]
         if self.paint.paint_rank.is_some() && !in_cache && !skip_paint && unscaled && (scale_motion == ScaleMotion::Still || moving_to_one) && !turned && cover.is_none() && self.tree.node(i).vis.cold.rare_extra_get().is_none_or(|e| e.growth_card.is_none()) { self.record_pixel_probe(i, raw_edges.map(|v| v * s), r, content_start); }

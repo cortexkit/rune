@@ -600,6 +600,7 @@ impl PaintBuildPrimitivesColdCoreExt for RuntimeCore {
         slant: f32,
         clip: [f32; 4],
         fade: [f32; 4],
+        ring_clip: [f32; 4],
     ) {
         let n = self.tree.node(i);
         let c = if is_focus_ring { ol.color } else { self.color(n.id, P_OUTLINE, ol.color) };
@@ -624,9 +625,15 @@ impl PaintBuildPrimitivesColdCoreExt for RuntimeCore {
             } else {
                 (g, [0.0; 4])
             };
+            let rect = [r[0] - gx, r[1] - g, w + 2.0 * gx, h + 2.0 * g];
+            let (rect, radii) = if is_focus_ring {
+                super::focus_ring::fit(r, rect, ring_radii, ow, ring_clip).unwrap_or((rect, ring_radii))
+            } else {
+                (rect, ring_radii)
+            };
             self.instances.push(Instance {
-                rect: [r[0] - gx, r[1] - g, w + 2.0 * gx, h + 2.0 * g],
-                radii: ring_radii,
+                rect,
+                radii,
                 fill: [0.0; 4],
                 border: premul(c, o, srgb),
                 params: [ow, KIND_RECT, 0.0, 1.0],
@@ -780,6 +787,6 @@ impl PaintBuildPrimitivesColdCoreExt for RuntimeCore {
     fn paint_border_linear_gradient_cold(&mut self, i: usize, r: [f32; 4], w: f32, h: f32, radii: [f32; 4], inner: [f32; 4], inner_radii: [f32; 4], o: f32, srgb: bool, clip: [f32; 4], fade: [f32; 4]);
     fn paint_layered_fill_and_surface_cold(&mut self, a: LayeredFillArgs<'_>);
     fn maybe_record_opacity_cycle_rect_cold(&mut self, a: OpacityCycleRectArgs) -> bool;
-    fn paint_focus_ring_or_outline_cold(&mut self, i: usize, is_focus_ring: bool, ol: crate::el::Outline, r: [f32; 4], w: f32, h: f32, radii: [f32; 4], s: f32, sc: f32, target_s: f32, stroke_user_sc: f32, o: f32, srgb: bool, slant: f32, clip: [f32; 4], fade: [f32; 4]);
+    fn paint_focus_ring_or_outline_cold(&mut self, i: usize, is_focus_ring: bool, ol: crate::el::Outline, r: [f32; 4], w: f32, h: f32, radii: [f32; 4], s: f32, sc: f32, target_s: f32, stroke_user_sc: f32, o: f32, srgb: bool, slant: f32, clip: [f32; 4], fade: [f32; 4], ring_clip: [f32; 4]);
     fn resolve_moving_to_one_grid_cold(&self, i: usize, s: f32, sc: f32, r: [f32; 4], r_exact: [f32; 4], raw_edges: [f32; 4], pinh: &Inh, pcold_buf: Option<&InhCold>, snaps: bool, snap_disabled: bool, unscaled: bool, un_snapped_offset: bool, cover_is_none: bool, snap_rest: Option<&pixel_snap::Parent>, rigid: [f32; 2], eff_shift: [f32; 2], steady: [f32; 2], contain_shift: [f32; 2], rigid_shift: [f32; 2]) -> ([f32; 2], Option<[f32; 4]>, Option<[f32; 4]>);
 }

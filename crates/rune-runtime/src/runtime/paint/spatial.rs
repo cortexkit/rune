@@ -273,9 +273,17 @@ struct FlattenSlot { off_pt: [f64; 2], phase_px: [f64; 2], vis_win: [f32; 4], fa
     #[doc(hidden)] pub prev_vp_size: Option<(u32, u32)>, #[doc(hidden)] pub last_damage_gen: u64,
     #[doc(hidden)] pub damage_hints: Option<FrameDamageHints>,
     #[doc(hidden)] pub pure_scroll_stamp: Option<SpatialPureScrollStamp>,
+    #[doc(hidden)] pub focus_ring_scopes: FocusRingScopes,
     scratch: Vec<FlattenSlot>, fade_iso_rects: Vec<(u16, u32, [f32; 4])>, prev_fade_iso_rects: Vec<(u16, u32, [f32; 4])>, content_hash: u64, has_non_identity: bool, fade_iso_dropped: bool, pass_iso_dropped: bool, #[doc(hidden)] pub fade_iso_hit: bool,
     #[cfg(any(test, feature = "test-helpers"))] #[doc(hidden)] pub fast_scroll_hits: u64,
     #[cfg(any(test, feature = "test-helpers"))] #[doc(hidden)] pub full_builds: u64,
+}
+
+#[derive(Default)]
+#[doc(hidden)] pub struct FocusRingScopes {
+    #[doc(hidden)] pub tree_stamp: Option<(u64, u64)>,
+    #[doc(hidden)] pub focus_stamp: Option<(u64, bool, bool, bool, Option<usize>)>,
+    #[doc(hidden)] pub active_rings: Vec<usize>,
 }
 
 impl SpatialTree {
@@ -720,6 +728,7 @@ impl SpatialTree {
             + vb(&self.prev_node_sid) + vb(&self.cur_node_sid) + vb(&self.came_from) + vb(&self.spilled_nodes) + vb(&self.scratch)
             + vb(&self.draw_chunks) + vb(&self.prev_draw_chunks) + vb(&self.prev_draw_chunks_scratch) + vb(&self.prev_nodes)
             + vb(&self.promoted_live_rects) + vb(&self.live_rects) + vb(&self.live_children) + vb(&self.waiting_nodes) + vb(&self.fade_iso_rects) + vb(&self.prev_fade_iso_rects) + self.rigid.heap_bytes()
+            + vb(&self.focus_ring_scopes.active_rings)
     }
 
     /// Trims transient scratch buffers on rest while keeping live `nodes` / `entries` intact.

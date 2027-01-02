@@ -13,7 +13,7 @@ mod cold;
 /// committed tree. Because surviving `NodeSlot`s remain stable between compactions, a single
 /// `TreeScanSummary` is updated in place in `O(|delta|)` without ping-pong copying.
 ///
-/// The 13 `Vec<usize>` lists and `flags` stay sorted ascending by `NodeSlot`; `node_lists` stays
+/// The sparse lists and `flags` stay sorted ascending by `NodeSlot`; `node_lists` stays
 /// in exact `TreeState::walk_present_nodes()` order so `TreeState::install_node_lists_tree`
 /// installs them directly in `O(|node_lists|)`.
 #[derive(Default)]
@@ -46,6 +46,8 @@ mod cold;
     /// Slots where `cold.rare.mount_whole` is true (`El::mount_whole`).
     #[doc(hidden)] pub mount_whole: Vec<usize>,
     #[doc(hidden)] pub sticky: Vec<usize>,
+    /// Slots that may draw a ring keyed to a different part of the tree.
+    #[doc(hidden)] pub keyed_focus_rings: Vec<usize>,
     /// Sparse node flags, `InputIndices`, `versioned_shape_nodes`, `fade_stops`, and `return_to`
     /// for live present slots, sorted ascending by `NodeSlot`.
     #[doc(hidden)] pub flags: super::super::prune::FlagSummary,
@@ -161,17 +163,18 @@ fn sparse_list_mask(n: &Node) -> u16 {
     if n.virtual_list() { mask |= 1 << 7; }
     if instant_anim { mask |= 1 << 9; }
     if !n.in_flow() && n.key.is_none() { mask |= 1 << 10; }
+    if n.focus.ring_for.is_some() { mask |= 1 << 13; }
     mask
 }
 
 impl TreeScanSummary {
     #[inline(always)]
-    pub(super) fn sparse_lists_mut(&mut self) -> [&mut Vec<usize>; 13] {
+    pub(super) fn sparse_lists_mut(&mut self) -> [&mut Vec<usize>; 14] {
         [
             &mut self.scroll, &mut self.hold_landing, &mut self.growth, &mut self.time_scale,
             &mut self.revealed, &mut self.matched_or_loop, &mut self.reveal_text,
             &mut self.virtual_list, &mut self.scale_track, &mut self.instant_animated,
-            &mut self.unkeyed_out_of_flow, &mut self.mount_whole, &mut self.sticky,
+            &mut self.unkeyed_out_of_flow, &mut self.mount_whole, &mut self.sticky, &mut self.keyed_focus_rings,
         ]
     }
 

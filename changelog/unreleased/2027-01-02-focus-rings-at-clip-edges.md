@@ -1,0 +1,1 @@
+- Focus rings move inward at clip edges instead of losing a side, and slide smoothly behind the clip as a focused control scrolls out of view.

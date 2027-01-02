@@ -55,6 +55,9 @@ pub mod render {
     mod draw_triangle_pinned_tests;
     #[path = "external_gpu_tests.rs"]
     mod external_gpu_tests;
+    #[cfg(not(target_arch = "wasm32"))]
+    #[path = "focus_ring_clip_tests.rs"]
+    mod focus_ring_clip_tests;
     #[cfg(all(test, not(target_arch = "wasm32")))]
     #[path = "block_image_tests.rs"]
     mod block_image_tests;

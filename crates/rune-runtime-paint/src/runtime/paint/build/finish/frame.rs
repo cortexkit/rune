@@ -136,6 +136,9 @@ impl PaintBuildFinishFrameCoreExt for RuntimeCore {
         layers.clear();
 
         let default_ring = self.default_ring_owner();
+        if !self.paint.is_snapshot() {
+            super::super::primitives::focus_ring::prepare_scopes(self, default_ring);
+        }
         let paint_state_hash = if masked_pass {
             0
         } else {

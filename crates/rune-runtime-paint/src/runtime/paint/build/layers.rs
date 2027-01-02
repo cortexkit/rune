@@ -281,7 +281,7 @@ impl PaintBuildLayersCoreExt for RuntimeCore {
         let n = self.tree.node(i);
         let mut skip_paint = pinh.skip_paint();
         let mut in_cache = pinh.in_cache();
-        let wants_cache = allow_cache && n.vis_flags.cache();
+        let wants_cache = allow_cache && n.vis_flags.cache() && !primitives::focus_ring::scope_has_ring(self, i, true);
         if effective_opacity <= 0.001
             && !in_cache
             && !wants_cache

@@ -170,16 +170,34 @@ pub(super) fn resolve_border_gradient(rt: &RuntimeCore, i: usize, (node_id, reso
 }
 
 #[cold] #[inline(never)]
-pub(super) fn emit_outline(rt: &mut RuntimeCore, i: usize, (node_id, ol, is_focus_ring): (NodeId, crate::el::Outline, bool), mut ol_shape: RoundedBox, (sc, o): (f32, f32)) {
+pub(super) fn emit_outline(rt: &mut RuntimeCore, i: usize, (node_id, ol, is_focus_ring): (NodeId, crate::el::Outline, bool), mut ol_shape: RoundedBox, (sc, o): (f32, f32), clip: [f32; 4]) {
     let c = if is_focus_ring { ol.color } else { rt.color(node_id, P_OUTLINE, ol.color) };
     let oc = scale_color_alpha(c, o);
     if oc.a > 0.0 && ol.width > 0.0 {
-        if is_focus_ring && let Some(rr) = rt.tree.node(i).focus.ring_radius {
-            ol_shape.radii = [rr.max(0.0) * sc; 4];
+        let width = ol.width * sc;
+        let mut offset = ol.offset * sc;
+        if is_focus_ring {
+            let outset = offset + width;
+            let [x, y, w, h] = ol_shape.rect;
+            let outer = [x - outset, y - outset, w + 2.0 * outset, h + 2.0 * outset];
+            let radii = if let Some(rr) = rt.tree.node(i).focus.ring_radius {
+                ol_shape.radii = [rr.max(0.0) * sc; 4];
+                ol_shape.radii
+            } else {
+                ol_shape.radii.map(|r| if r > 0.0 { r + outset } else { 0.0 })
+            };
+            if let Some((rect, radii)) = crate::runtime::paint::build::primitives::focus_ring::fit(
+                [x, y, x + w, y + h], outer, radii, width, clip,
+            ) {
+                // Describe the fitted outer box and put the width inside it, rather than
+                // letting an outline consumer re-expand the moved edges.
+                ol_shape = RoundedBox { rect, radii };
+                offset = -width;
+            }
         }
         if let Some(rec) = rt.paint.fast.get_mut().and_then(|fast| fast.snapshot.as_deref_mut()) {
             rec.push(PaintCommand::outline(PaintOutlineFields {
-                element_index: Some(i), shape: ol_shape, width: ol.width * sc, offset: ol.offset * sc, color: oc,
+                element_index: Some(i), shape: ol_shape, width, offset, color: oc,
             }));
         }
     }

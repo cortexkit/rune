@@ -35,6 +35,7 @@ impl TreeScanSummary {
             &self.scroll, &self.hold_landing, &self.growth, &self.time_scale, &self.revealed,
             &self.matched_or_loop, &self.reveal_text, &self.virtual_list, &self.scale_track,
             &self.instant_animated, &self.unkeyed_out_of_flow, &self.mount_whole, &self.sticky,
+            &self.keyed_focus_rings,
         ]
         .into_iter()
         .map(|v| v.capacity() * size_of::<usize>())

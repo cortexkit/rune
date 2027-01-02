@@ -51,9 +51,8 @@ use super::*;
     /// shift (determined strictly from local ops and local coordinates before adding world
     /// `origin`).
     #[doc(hidden)] pub unshiftable: bool,
-    /// At least one dashed stroke was trimmed or culled against the leaf's cull window (including
-    /// when zero instances were emitted), so the recorded instances cannot be shift- or
-    /// reclip-reused across clip/viewport changes.
+    /// The leaf has clip-dependent geometry (a fitted focus ring or a dashed stroke trimmed or
+    /// culled by the cull window), so it cannot be shift- or reclip-reused across clip changes.
     #[doc(hidden)] pub clip_culled: bool,
 }
 
