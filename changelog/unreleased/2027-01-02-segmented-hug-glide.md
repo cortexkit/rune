@@ -1,0 +1,1 @@
+- `rune-kit`: The selected pill in `SegmentedControl::hug()` now slides and resizes between segments without moving the labels.

@@ -1,7 +1,7 @@
-use rune::{Cx, Direction, El, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, TextStyle, col, el, row, text};
+use rune::{AdapterInfo, Cx, DeviceType, Direction, El, ElementInfo, Env, Key, KeyEvent, Mods, RendererKind, Runtime, TextStyle, col, el, memo, row, text};
 
 use super::SegmentedControl;
-use crate::{Kit, SegmentedMetrics, glyphs};
+use crate::{Kit, SegmentedMetrics, State, glyphs};
 
 const LABELS: [&str; 3] = ["All", "Open", "A much longer label"];
 const TRAILING: &str = "A long trailing element";
@@ -73,32 +73,252 @@ fn hug_sizes_each_segment_to_its_unconstrained_content_in_wide_and_narrow_parent
         }
         assert!(widths[0] < widths[1] && widths[1] < widths[2], "{widths:?}");
         near(element(&elements, "seg").target[2], widths.iter().sum::<f32>() + 2.0 * 2.0 + 2.0 * 3.0);
+        assert_landed(&elements, "segment0");
+    }
+}
+
+struct HugCase {
+    selected: Option<usize>,
+    dir: Direction,
+    instant: bool,
+}
+
+fn hug_view(s: &HugCase, _: &mut Cx<HugCase>) -> El {
+    row().dir(s.dir).child(
+        SegmentedControl::new(&LABELS, s.selected)
+            .hug()
+            .on_pick(|s: &mut HugCase, i, tx| {
+                s.selected = Some(i);
+                if s.instant {
+                    tx.instant();
+                }
+            })
+            .build(&metrics_kit()),
+    )
+}
+
+fn pick<S: 'static>(rt: &mut Runtime<S>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+}
+
+fn simulate_gpu<S: 'static>(rt: &mut Runtime<S>) {
+    rt.core_mut().set_gpu_adapter_info(Some(AdapterInfo::new(DeviceType::IntegratedGpu, rune::gpu::Backend::Vulkan).into()));
+}
+
+fn assert_landed(elements: &[ElementInfo], key: &str) {
+    let pill = element(elements, "indicator");
+    let seg = element(elements, key);
+    assert_eq!(elements.iter().filter(|e| e.key.as_deref() == Some("indicator")).count(), 1);
+    assert_eq!(pill.rect, seg.rect);
+    assert!(!pill.moving);
+}
+
+fn stationary_rects(elements: &[ElementInfo]) -> Vec<[f32; 4]> {
+    elements
+        .iter()
+        .filter(|e| e.role == "radio" || e.key.as_deref() == Some("label"))
+        .map(|e| e.rect)
+        .collect()
+}
+
+#[test]
+fn hug_indicator_glides_in_ltr_and_rtl_without_moving_the_segments_or_labels() {
+    for dir in [Direction::Ltr, Direction::Rtl] {
+        let mut rt = Runtime::new(HugCase { selected: Some(0), dir, instant: false }, hug_view, (640.0, 100.0), Env::new(true, 1.25));
+        simulate_gpu(&mut rt);
+        rt.frame(0.0);
+        let first = rt.elements();
+        assert_landed(&first, "segment0");
+        let from = element(&first, "segment0").rect;
+        let to = element(&first, "segment2").rect;
+        assert_eq!(from[0] < to[0], dir == Direction::Ltr);
+        let stationary = stationary_rects(&first);
+
+        pick(&mut rt, "segment2");
+        rt.frame(0.0);
+        let picked = rt.elements();
+        let pill = element(&picked, "indicator");
+        assert_eq!(pill.target, element(&first, "segment2").target);
+        assert_eq!(pill.rect, from);
+        let mut prev = from;
+        for _ in 0..4 {
+            rt.frame(1.0 / 120.0);
+            let elements = rt.elements();
+            assert_eq!(rt.state.selected, Some(2));
+            let pill = element(&elements, "indicator");
+            assert_eq!(pill.target, element(&first, "segment2").target);
+            assert!((pill.rect[0] - to[0]).abs() < (prev[0] - to[0]).abs());
+            assert!(pill.rect[2] > prev[2] && pill.rect[2] < to[2], "{:?}", pill.rect);
+            assert!(pill.moving);
+            assert_eq!(stationary_rects(&elements), stationary);
+            prev = pill.rect;
+        }
+
+        pick(&mut rt, "segment1");
+        rt.frame(0.0);
+        let elements = rt.elements();
+        assert_eq!(rt.state.selected, Some(1));
+        assert_eq!(element(&elements, "indicator").rect, prev, "retarget starts at the displayed rectangle");
+        assert_eq!(stationary_rects(&elements), stationary);
+        for _ in 0..120 {
+            rt.frame(1.0 / 60.0);
+            assert_eq!(stationary_rects(&rt.elements()), stationary);
+        }
+        assert_landed(&rt.elements(), "segment1");
     }
 }
 
 #[test]
-fn hug_indicator_lands_on_each_selected_rectangle_in_ltr_and_rtl() {
-    fn view(&(selected, dir): &(usize, Direction), _: &mut Cx<(usize, Direction)>) -> El {
-        row().dir(dir).child(SegmentedControl::new(&LABELS, Some(selected)).hug().build(&metrics_kit()))
+fn hug_indicator_motion_gate() {
+    use rune::motion_gate::{self, Job, Run};
+
+    let jobs = [Direction::Ltr, Direction::Rtl].into_iter().map(|dir| {
+        (format!("segmented-hug/{dir:?}"), Box::new(move || {
+            let mut rt = Runtime::new(HugCase { selected: Some(0), dir, instant: false }, hug_view, (640.0, 100.0), Env::new(true, 1.25));
+            simulate_gpu(&mut rt);
+            let mut run = Run::new(rt, 120.0);
+            run.step_n(4);
+            run.act("pick long segment", |rt| pick(rt, "segment2"));
+            run.step_n(6);
+            run.act("retarget to middle segment", |rt| pick(rt, "segment1"));
+            run.play(1.0);
+            run.quiet();
+            run.step_n(4);
+            run.rec
+        }) as Job)
+    }).collect();
+    motion_gate::gate_rows(jobs, &[]);
+}
+
+#[test]
+fn hug_indicator_lands_in_the_pick_frame_when_motion_is_disabled() {
+    for (instant, reduced, gpu) in [(true, false, true), (false, true, true), (false, false, false)] {
+        let mut rt = Runtime::new(HugCase { selected: Some(0), dir: Direction::Ltr, instant }, hug_view, (640.0, 100.0), Env::new(true, 1.0));
+        if gpu {
+            simulate_gpu(&mut rt);
+        } else {
+            rt.set_renderer_kind(RendererKind::Cpu);
+        }
+        rt.set_system_reduced_motion(reduced);
+        rt.frame(0.0);
+        pick(&mut rt, "segment2");
+        rt.frame(1.0 / 120.0);
+        assert_eq!(rt.state.selected, Some(2));
+        assert_landed(&rt.elements(), "segment2");
+    }
+}
+
+#[derive(Default)]
+struct ReflowCase {
+    selected: usize,
+    version: u8,
+    hidden: bool,
+}
+
+fn reflow_view(s: &ReflowCase, _: &mut Cx<ReflowCase>) -> El {
+    let labels: &[&str] = match s.version {
+        0 => &LABELS,
+        1 => &["A longer first label", LABELS[1], LABELS[2]],
+        _ => &["A longer first label", LABELS[1]],
+    };
+    col()
+        .child(row().w_full().justify_end().child(memo("hug-memo", (s.selected, s.version), || {
+            SegmentedControl::new(labels, Some(s.selected))
+                .hug()
+                .on_pick(|s: &mut ReflowCase, i, _| s.selected = i)
+                .build(&metrics_kit())
+        }).hidden(s.hidden)))
+        .child(el().key("change-labels").size(30.0, 20.0).on_press(|s: &mut ReflowCase| {
+            s.version = (s.version + 1) % 3;
+            if s.version == 2 {
+                s.selected = 1;
+            }
+        }))
+        .child(el().key("toggle-memo").size(30.0, 20.0).on_press(|s: &mut ReflowCase| {
+            s.hidden = !s.hidden;
+            if !s.hidden {
+                s.selected = 1;
+            }
+        }))
+}
+
+#[test]
+fn hug_reflow_and_memo_wake_land_even_during_an_active_glide() {
+    let mut rt = Runtime::new(ReflowCase::default(), reflow_view, (640.0, 100.0), Env::new(true, 1.0));
+    simulate_gpu(&mut rt);
+    rt.frame(0.0);
+    for (segment, next) in [("segment2", "segment2"), ("segment0", "segment1")] {
+        pick(&mut rt, segment);
+        rt.frame(1.0 / 60.0);
+        assert!(element(&rt.elements(), "indicator").moving);
+        pick(&mut rt, "change-labels");
+        rt.frame(0.0);
+        assert_landed(&rt.elements(), next);
+    }
+    assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("segment2")));
+
+    pick(&mut rt, "segment0");
+    rt.frame(1.0 / 60.0);
+    assert!(element(&rt.elements(), "indicator").moving);
+    let previous_x = element(&rt.elements(), "segment0").rect[0];
+    rt.set_viewport((500.0, 100.0), 1.0);
+    rt.frame(0.0);
+    assert_ne!(element(&rt.elements(), "segment0").rect[0], previous_x);
+    assert_landed(&rt.elements(), "segment0");
+
+    pick(&mut rt, "segment1");
+    rt.frame(1.0 / 60.0);
+    assert!(element(&rt.elements(), "indicator").moving);
+    pick(&mut rt, "toggle-memo");
+    rt.frame(0.0);
+    pick(&mut rt, "toggle-memo");
+    rt.frame(0.0);
+    assert_landed(&rt.elements(), "segment1");
+
+    pick(&mut rt, "change-labels");
+    rt.frame(0.0);
+    assert!(rt.find("segment2").is_some());
+    assert_landed(&rt.elements(), "segment1");
+}
+
+#[test]
+fn hug_omits_an_empty_selection_and_keeps_a_programmatically_selected_disabled_pill() {
+    fn view(s: &Option<usize>, _: &mut Cx<Option<usize>>) -> El {
+        SegmentedControl::new(&LABELS, *s)
+            .hug()
+            .segment_state(1, State::Disabled)
+            .on_pick(|s: &mut Option<usize>, i, _| *s = Some(i))
+            .build(&metrics_kit())
     }
 
-    for dir in [Direction::Ltr, Direction::Rtl] {
-        let mut rt = Runtime::new((0, dir), view, (640.0, 100.0), Env::new(true, 1.0));
-        for selected in 0..LABELS.len() {
-            rt.state.0 = selected;
-            rt.invalidate();
-            rt.frame(1.0 / 60.0);
-            let elements = rt.elements();
-            let indicators: Vec<_> = elements.iter().filter(|e| e.key.as_deref() == Some("indicator")).collect();
-            assert_eq!(indicators.len(), 1);
-            let segment = element(&elements, &format!("segment{selected}"));
-            assert_eq!(indicators[0].rect, segment.rect, "{dir:?} selection {selected}");
-            assert!(!indicators[0].moving, "the pill must not slide between segments");
-            let first = element(&elements, "segment0").rect[0];
-            let last = element(&elements, "segment2").rect[0];
-            assert_eq!(first < last, dir == Direction::Ltr);
-        }
+    let mut rt = Runtime::new(None, view, (640.0, 100.0), Env::new(true, 1.0));
+    simulate_gpu(&mut rt);
+    rt.frame(0.0);
+    pick(&mut rt, "segment1");
+    rt.frame(0.0);
+    assert_eq!(rt.state, None);
+    assert!(rt.elements().iter().all(|e| e.key.as_deref() != Some("indicator")));
+
+    pick(&mut rt, "segment0");
+    rt.frame(0.0);
+    assert_eq!(rt.state, Some(0));
+    assert_landed(&rt.elements(), "segment0");
+
+    rt.state = Some(1);
+    rt.invalidate();
+    rt.frame(1.0 / 120.0);
+    let elements = rt.elements();
+    let pill = element(&elements, "indicator");
+    assert_eq!(pill.target, element(&elements, "segment1").target);
+    assert!(pill.moving);
+    for _ in 0..120 {
+        rt.frame(1.0 / 60.0);
     }
+    let elements = rt.elements();
+    assert_landed(&elements, "segment1");
+    assert_eq!(element(&elements, "indicator").layer_opacity, 1.0);
 }
 
 #[test]

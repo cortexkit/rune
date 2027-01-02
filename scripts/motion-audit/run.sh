@@ -27,6 +27,7 @@ scenario matched-offset
 scenario matched-rotation
 scenario essential-loops
 scenario zero-reveal
+scenario segmented-hug
 cargo build --release -p todo -p settings -p kit-gallery -p odometer -p matched -p playground
 cargo build --release -p rune-kit --features rune/tooling --example shell --example tab_strip
 cargo build --release -p rune --features tooling --example growth_reorder --example keep_stuck --example sticky --example scroll_keys --example scroll_anchor --example text_glide --example one_snap --example matched_zoom --example hold_layout

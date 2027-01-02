@@ -38,6 +38,10 @@ impl PressVisualExtra {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct PressTracksBounds;
 
+/// A grid overlay's content identity. Its frame can spring while the grid's other children stay put.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[doc(hidden)] pub struct StableGridFrame(pub u64);
+
 fn press_tracks_bounds_arc() -> ElData {
     static MARK: std::sync::OnceLock<ElData> = std::sync::OnceLock::new();
     Arc::clone(MARK.get_or_init(|| Arc::new(PressTracksBounds)))
@@ -63,16 +67,22 @@ fn find_data<T: Any + Send + Sync>(data: &[ElData]) -> Option<&T> {
     find_data::<PressTracksBounds>(data).is_some()
 }
 
-/// Semantic equality for internal interaction metadata stored inside `ElRare::data` (used by
+#[inline]
+#[doc(hidden)] pub fn stable_grid_frame(data: &[ElData]) -> Option<StableGridFrame> {
+    find_data::<StableGridFrame>(data).copied()
+}
+
+/// Semantic equality for internal metadata stored inside `ElRare::data` (used by
 /// memo verification without inspecting arbitrary user `El::data` payloads).
 #[doc(hidden)] pub fn same_internal_el_data(a: &[ElData], b: &[ElData]) -> bool {
     focus_extra(a) == focus_extra(b)
         && press_visual_extra(a) == press_visual_extra(b)
         && has_pressing_tracks_bounds(a) == has_pressing_tracks_bounds(b)
+        && stable_grid_frame(a) == stable_grid_frame(b)
 }
 
 /// Equality for `ElRare::data` / `NodeRare::data`, preserving `Arc::ptr_eq` for user payloads and
-/// comparing internal interaction metadata by value so memo reuse and keep-epoch stay intact.
+/// comparing internal metadata by value so memo reuse and keep-epoch stay intact.
 #[doc(hidden)] pub fn same_el_data(a: &[ElData], b: &[ElData]) -> bool {
     a.len() == b.len()
         && a.iter().zip(b).all(|(x, y)| {
@@ -89,6 +99,10 @@ fn find_data<T: Any + Send + Sync>(data: &[ElData]) -> Option<&T> {
                     (Some(lx), Some(ly)) if lx == ly
                 )
                 || ((**x).is::<PressTracksBounds>() && (**y).is::<PressTracksBounds>())
+                || matches!(
+                    ((**x).downcast_ref::<StableGridFrame>(), (**y).downcast_ref::<StableGridFrame>()),
+                    (Some(lx), Some(ly)) if lx == ly
+                )
         })
 }
 

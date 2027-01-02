@@ -1,6 +1,9 @@
 //! Builds a [`SegmentedControl`]'s segment row, sliding indicator, and accessible items.
 
-use rune::{Color, El, Transition, el, icon, row, text};
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use rune::el::data::StableGridFrame;
+use rune::{Anim, Color, El, GridTrack, Transition, el, icon, row, text};
 
 use super::super::actions::{compose_help_with_shortcut, format_shortcut};
 use super::{Resolved, ResolvedWidth, Segment, SegmentGlyph, SegmentedControl};
@@ -91,8 +94,8 @@ fn build_root(height: f32, inset: f32, gap: f32, count: usize, rw: ResolvedWidth
         }
         ResolvedWidth::Fill => root.w_full(),
         ResolvedWidth::Fit => root.equal_columns(n),
-        // A single track measures the item row at its natural width, even in a narrow parent.
-        ResolvedWidth::Hug => root.equal_columns(1).w_fit(),
+        // Intrinsic tracks let the pill share a cell with a segment without sizing it.
+        ResolvedWidth::Hug => root.grid_columns(&vec![GridTrack::max_content(); n]).w_fit().frame_motion(Anim::INSTANT),
     }
 }
 
@@ -371,14 +374,9 @@ fn build_segment(
         seg = seg.child(trailing);
     }
     if hug {
-        // The content sizes the item. The active pill sits below it and does not slide or dim.
-        let mut slot = el().h(ctx.inner_h).radius(ctx.inner_r);
-        if on {
-            let pill = el().key("indicator").h(ctx.inner_h).radius(ctx.inner_r).a11y_hidden();
-            slot = slot.child(paint_pill(pill, ctx.k, ctx.look, extra.active_fill, extra.active_border)
-                .pin(Some(0.0), Some(0.0), Some(0.0), None).transition(Transition::none()));
-        }
-        seg = slot.child(ctx.k.disabled_dim_alpha(seg, visual_disabled, 0.45));
+        // Dim the content, not the pill behind it. Segment reflow must land immediately.
+        seg = el().h(ctx.inner_h).radius(ctx.inner_r).instant_changes().transition(Transition::none())
+            .child(ctx.k.disabled_dim_alpha(seg, visual_disabled, 0.45));
     }
     seg = seg.key(seg_key.as_str());
     if let Some(t) = meta.tip { seg = seg.help(t); }
@@ -472,10 +470,16 @@ impl SegmentedControl {
         let count = self.labels.len();
         // Keep the existing flex-row + absolute-indicator path for non-icon-only fixed-point
         // controls so default `SegmentedControl::new` behaviour stays unchanged.
-        let uses_grid = matches!(rw, ResolvedWidth::Fit | ResolvedWidth::Segment(_))
+        let uses_grid = matches!(rw, ResolvedWidth::Fit | ResolvedWidth::Segment(_) | ResolvedWidth::Hug)
             || (matches!(rw, ResolvedWidth::Points(_)) && self.icon_only);
         let mut root = build_root(height, inset, gap, count, rw, uses_grid);
-        if let Some(sel) = self.selected
+        if hug && let Some(sel) = self.selected.filter(|&sel| sel < count) {
+            // A label replacement suppresses the spring even if it leaves the tracks the same size.
+            let mut labels = DefaultHasher::new();
+            self.labels.hash(&mut labels);
+            root = root.child(build_indicator(k, look, self.segments.get(sel), inner_h, inner_r)
+                .grid_cell(sel).transition(Transition::none()).data(StableGridFrame(labels.finish())));
+        } else if let Some(sel) = self.selected
             && sel < count
             && (uses_grid || matches!(rw, ResolvedWidth::Points(_)))
         {
@@ -516,9 +520,6 @@ impl SegmentedControl {
             .aria_disabled(self.aria_disabled)
             .container(root)
             .items(seg_items);
-        if hug {
-            segmented = segmented.internal_items_container(row().center_y().gap(gap));
-        }
         if self.as_tabs {
             segmented = segmented.as_tabs();
         }

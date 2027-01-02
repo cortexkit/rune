@@ -308,7 +308,7 @@ impl SegmentedControl {
 
     /// Segments of their own width: each as wide as its icon, label and trailing element need.
     /// The control is as wide as its segments together.
-    /// The indicator does not slide between segments in this mode.
+    /// The indicator slides and resizes when selection changes without reflowing the segments.
     pub fn hug(mut self) -> Self {
         self.width = Width::Hug;
         self

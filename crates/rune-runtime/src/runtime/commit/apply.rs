@@ -7,6 +7,7 @@ mod cold;
 #[doc(hidden)] pub mod exits;
 #[doc(hidden)] pub mod finalize;
 #[doc(hidden)] pub mod flying;
+mod grid_frame;
 #[doc(hidden)] pub mod growth;
 #[doc(hidden)] pub use growth::nested::{
     compute_nested_growth_deficit, compute_nested_growth_deficit_tree, mark_growth_shifted_siblings,
@@ -763,6 +764,7 @@ impl RuntimeCore {
                             self.rebase_center_clamped_in_apply(id, p, old, &taffy, &old_scratch, &undo, scene_rect);
                         }
                         let was = self.scene.store().target(id, prop::FRAME).or_else(|| self.scene.get(id, prop::FRAME));
+                        let changed = was.is_none_or(|r| r.edges() != scene_rect.edges());
                         let mut frame_anim = if has_above_node
                             && !self.scene.store().is_animating(id, prop::FRAME)
                             && was.is_some_and(|r| r.w == scene_rect.w && r.h == scene_rect.h)
@@ -771,6 +773,15 @@ impl RuntimeCore {
                         } else {
                             layout_anim
                         };
+                        if frame_anim != LayoutAnim::INSTANT
+                            && let Some(key) = grid_frame::key(self.tree.node(i))
+                            && (changed || self.scene.store().is_animating(id, prop::FRAME))
+                            && self.land_grid_frame(
+                                &taffy, self.tree.old_tree_view(&old_scratch, &undo), i, old, key, tx.window_step,
+                            )
+                        {
+                            frame_anim = LayoutAnim::INSTANT;
+                        }
                         if frame_anim != LayoutAnim::INSTANT
                             && let Some(rare) = self.tree.node(i).cold.get().and_then(|c| c.rare.get())
                             && !rare.live.is_empty()
@@ -796,7 +807,6 @@ impl RuntimeCore {
                         }
                         if tracing && !first && (out_of_sight || instant_changes) { self.note_landed_frame(id, scene_rect, frame_anim); }
                         let reflowing = self.scene.store().is_reflowing(id, prop::FRAME);
-                        let changed = was.is_none_or(|r| r.edges() != scene_rect.edges());
                         if reflowing && land_reflow {
                             self.scene.land_frame(id, scene_rect);
                         } else if !reflowing || changed {
